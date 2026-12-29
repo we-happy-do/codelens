@@ -292,7 +292,17 @@ export function AdminMembersPanel({
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={
+                              isBusy ||
+                              (member.role === "admin" &&
+                                member.status === "active" &&
+                                !members.some(
+                                  (m) =>
+                                    m.id !== member.id &&
+                                    m.role === "admin" &&
+                                    m.status === "active",
+                                ))
+                            }
                             onClick={() =>
                               void handleUpdateMember(member, {
                                 role: member.role === "admin" ? "member" : "admin",

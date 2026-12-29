@@ -305,7 +305,6 @@ export async function executeDiagnosis(
     retrieval = await deps.retrievalClient.retrieve({
       projectId,
       sanitizedQuestion: sanitized.normalized,
-      tokens: sanitized.tokens,
     });
   } catch {
     await recordAuditEvent(deps.pool, {

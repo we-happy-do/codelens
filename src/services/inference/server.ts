@@ -1,6 +1,6 @@
-import fs from "node:fs";
+import { ipcListener } from "../ipc-listener";
 import http from "node:http";
-import path from "node:path";
+
 import { z } from "zod";
 import { BACKEND_IDS, EVIDENCE_IDS } from "@/domain/types";
 import { sha256Hex, timingSafeEqualHex } from "@/security/crypto";
@@ -178,61 +178,6 @@ export function createInferenceServer(opts: InferenceServerOptions): InferenceSe
     }
   });
 
-  let activeTarget: InferenceListenTarget | null = null;
-
-  const start = async (): Promise<{ listenTarget: InferenceListenTarget }> => {
-    if (typeof opts.listenTarget === "string") {
-      const socketPath = opts.listenTarget;
-      fs.mkdirSync(path.dirname(socketPath), { recursive: true });
-      if (fs.existsSync(socketPath)) {
-        fs.unlinkSync(socketPath);
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(socketPath, () => {
-          server.off("error", reject);
-          resolve();
-        });
-      });
-
-      fs.chmodSync(socketPath, 0o600);
-      activeTarget = socketPath;
-      return { listenTarget: socketPath };
-    }
-
-    const { host, port } = opts.listenTarget;
-    if (host !== "127.0.0.1") {
-      throw new Error("Inference server TCP listener must bind strictly to 127.0.0.1");
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(port, "127.0.0.1", () => {
-        server.off("error", reject);
-        resolve();
-      });
-    });
-
-    const addr = server.address();
-    const boundPort = typeof addr === "object" && addr ? addr.port : port;
-    activeTarget = { host: "127.0.0.1", port: boundPort };
-    return { listenTarget: activeTarget };
-  };
-
-  const close = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-    });
-    if (typeof activeTarget === "string" && fs.existsSync(activeTarget)) {
-      try {
-        fs.unlinkSync(activeTarget);
-      } catch {
-        // Ignore cleanup race
-      }
-    }
-    activeTarget = null;
-  };
-
+  const { start, close } = ipcListener(server, opts.listenTarget);
   return { start, close };
 }

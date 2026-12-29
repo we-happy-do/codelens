@@ -13,7 +13,12 @@ async function main(): Promise<void> {
 
   if (commandArgs.length === 0) {
     console.log(`DATABASE_URL=${instance.databaseUrl}`);
+    const hold = setInterval(() => {}, 60000);
+    let stopping = false;
     const shutdown = async (): Promise<void> => {
+      if (stopping) return;
+      stopping = true;
+      clearInterval(hold);
       await cleanup();
       process.exit(0);
     };

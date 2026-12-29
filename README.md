@@ -31,11 +31,11 @@ CodeLens 是一个基于 **Node.js 24 LTS + TypeScript 5.9 + Next.js 16 + Postgr
 
 ```bash
 npm ci
-sudo install -o root -g codelens-ipc -m 0440 \
+sudo install -o root -g codelens-ret -m 0440 \
   config/codelens.policy.example.json /etc/codelens/codelens.policy.json
 ```
 
-编辑 `/etc/codelens/codelens.policy.json`（生产环境保持 `0440`、`root:codelens-ipc`，严禁设为全局可读），将示例中的虚构目录替换为部署者批准的只读代码根目录，并按需配置 `backends` 与 `transmissionPolicy`。任何策略修改均须重启 Retrieval/Inference 进程后生效。
+编辑 `/etc/codelens/codelens.policy.json`（生产环境保持 `0440`、`root:codelens-ret`，严禁设为全局可读），将示例中的虚构目录替换为部署者批准的只读代码根目录，并按需配置 `backends` 与 `transmissionPolicy`。推理配置单独写入 /etc/codelens/inference.json（root:codelens-inf，0440），按[部署指南](docs/deployment.md)配置路由和两个独立 IPC 组。策略变更后重启相应服务。
 
 > **进程环境变量隔离提示**：请参考 [.env.example](./.env.example) 为三个进程分别注入各自专属的环境变量，**切勿将包含 `CODELENS_POLICY_PATH` 的共享 `.env` 直接加载到 Web 进程**（`npm run probe` 会在检测到 Web 进程存在 `CODELENS_POLICY_PATH` 时直接失败）。
 
@@ -60,23 +60,23 @@ npm run build
 CODELENS_POLICY_PATH=/etc/codelens/codelens.policy.json \
 CODELENS_INTERNAL_AUTH_TOKEN="<retrieval-token>" \
 CODELENS_HASH_SECRET="<hash-secret>" \
-CODELENS_RETRIEVAL_SOCKET=/run/codelens/retrieval.sock \
+CODELENS_RETRIEVAL_SOCKET=/run/codelens/retrieval/service.sock \
   npm run start:retrieval
 
 # 2) Inference 进程（仅访问受控 CLI 与已审批模型网关，无代码目录权限）
-CODELENS_ADAPTER_CONFIG_PATH=/etc/codelens/codelens.policy.json \
+CODELENS_ADAPTER_CONFIG_PATH=/etc/codelens/inference.json \
 CODELENS_INFERENCE_AUTH_TOKEN="<inference-token>" \
-CODELENS_INFERENCE_SOCKET=/run/codelens/inference.sock \
+CODELENS_INFERENCE_SOCKET=/run/codelens/inference/service.sock \
 CODELENS_ISOLATION_VERIFIED=true \
   npm run start:inference
 
 # 3) Web 进程（仅访问 PostgreSQL 与本地 IPC；严禁设置 CODELENS_POLICY_PATH）
 DATABASE_URL="postgresql://codelens_web:<password>@127.0.0.1:5432/codelens" \
-CODELENS_RETRIEVAL_SOCKET=/run/codelens/retrieval.sock \
-CODELENS_INFERENCE_SOCKET=/run/codelens/inference.sock \
+CODELENS_RETRIEVAL_SOCKET=/run/codelens/retrieval/service.sock \
+CODELENS_INFERENCE_SOCKET=/run/codelens/inference/service.sock \
 CODELENS_INTERNAL_AUTH_TOKEN="<retrieval-token>" \
 CODELENS_INFERENCE_AUTH_TOKEN="<inference-token>" \
-CODELENS_FINGERPRINT_SALT="<fingerprint-salt>" \
+CODELENS_FINGERPRINT_SALT="${CODELENS_FINGERPRINT_SALT:?请预先注入至少32字节随机密钥}" \
 CODELENS_ALLOWED_ORIGINS="https://codelens.example.internal" \
 CODELENS_COOKIE_SECURE=true \
   npm run start:web

@@ -46,6 +46,7 @@ export function AdminAuditPanel({ initialEvents }: AdminAuditPanelProps) {
         return;
       }
       setEvents(res.data.events ?? []);
+      setAppliedFilters(filters);
       setPage(targetPage);
     } catch {
       setError("网络异常，无法加载审计日志。");
@@ -89,7 +90,7 @@ export function AdminAuditPanel({ initialEvents }: AdminAuditPanelProps) {
       action: actionFilter.trim() || undefined,
       outcome: outcomeFilter.trim() || undefined,
     };
-    setAppliedFilters(nextFilters);
+
     void loadEvents(nextFilters, 1);
   }
 
@@ -97,7 +98,7 @@ export function AdminAuditPanel({ initialEvents }: AdminAuditPanelProps) {
     setProjectIdFilter("");
     setActionFilter("");
     setOutcomeFilter("");
-    setAppliedFilters({});
+
     void loadEvents({}, 1);
   }
 

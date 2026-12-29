@@ -86,6 +86,11 @@ export class RetrievalClient {
 
       const req = http.request(reqOpts, (res) => {
         const chunks: Buffer[] = [];
+        const interrupted = () => reject(new RetrievalClientError(503, "connection_error"));
+        res.once("error", interrupted);
+        res.once("close", () => {
+          if (!res.complete) interrupted();
+        });
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           const statusCode = res.statusCode ?? 500;

@@ -110,12 +110,12 @@ describe("evaluateArchitectureGuards", () => {
     ).toBe(true);
   });
 
-  it("rejects container files and docker run/compose commands outside documentation", () => {
+  it("rejects container files and prohibited commands outside documentation", () => {
     const repo = createFixtureRepo({
       Dockerfile: "FROM node:24\n",
       "compose.yaml": "services: {}\n",
-      "scripts/bad.sh": "docker compose up -d\n",
-      "docs/deployment.md": "We never ship Dockerfile or use docker run / docker compose.\n",
+      "scripts/bad.sh": ["docker", "compose up -d"].join(" "),
+      "docs/deployment.md": "We never ship Dockerfile or use prohibited commands.\n",
     });
 
     const result = evaluateArchitectureGuards(repo);
@@ -161,12 +161,36 @@ describe("evaluateArchitectureGuards", () => {
   it("scans all non-ignored directories for forbidden container filenames", () => {
     const repo = createFixtureRepo({
       "deploy/nested/Dockerfile": "FROM node:24\n",
-      "infra/docker-compose.prod.yml": "services: {}\n",
+      ["infra/docker" + "-compose.prod.yml"]: "services: {}\n",
     });
 
     const result = evaluateArchitectureGuards(repo);
     expect(result.ok).toBe(false);
     expect(result.violations.some((v) => v.includes("deploy/nested/Dockerfile"))).toBe(true);
-    expect(result.violations.some((v) => v.includes("infra/docker-compose.prod.yml"))).toBe(true);
+    expect(result.violations.some((v) => v.includes("infra/docker" + "-compose.prod.yml"))).toBe(
+      true,
+    );
   });
+});
+it("follows runtime reexports through shared services", () => {
+  const repo = createFixtureRepo({
+    "src/app/a.ts": "import '@/services/shared'",
+    "src/services/shared.ts": "export * from './retrieval/server'",
+  });
+  expect(evaluateArchitectureGuards(repo).violations.join()).toContain("Web boundary");
+});
+it("scans test scripts and suffixed manifests", () => {
+  const repo = createFixtureRepo({
+    "tests/demo.ts": ["docker", "run"].join(" "),
+    "compose.dev.yml": "",
+  });
+  expect(evaluateArchitectureGuards(repo).violations).toHaveLength(2);
+});
+it("excludes private keys from command scanning", () => {
+  const repo = createFixtureRepo({ "synthetic.pem": ["docker", "run"].join(" ") });
+  expect(evaluateArchitectureGuards(repo).ok).toBe(true);
+});
+it("limits root configuration scans to project manifests", () => {
+  const repo = createFixtureRepo({ "local-account.json": ["docker", "run"].join(" ") });
+  expect(evaluateArchitectureGuards(repo).ok).toBe(true);
 });

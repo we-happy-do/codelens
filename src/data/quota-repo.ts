@@ -210,7 +210,7 @@ export async function chargeExtractionBudget(
         `INSERT INTO extraction_budget_files (user_id, project_id, file_hash, last_seen_at)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id, project_id, file_hash)
-         DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at`,
+         DO UPDATE SET last_seen_at = GREATEST(extraction_budget_files.last_seen_at,EXCLUDED.last_seen_at)`,
         [params.userId, params.projectId, fileHash, now],
       );
     }

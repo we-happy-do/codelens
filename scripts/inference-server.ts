@@ -52,12 +52,10 @@ function loadBackendConfigs(): AdapterBackendConfig[] {
     }));
   }
 
-  const configPath =
-    process.env["CODELENS_ADAPTER_CONFIG_PATH"]?.trim() ||
-    process.env["CODELENS_POLICY_PATH"]?.trim();
+  const configPath = process.env["CODELENS_ADAPTER_CONFIG_PATH"]?.trim();
   if (!configPath) {
     throw new Error(
-      "CODELENS_ADAPTER_CONFIG_JSON, CODELENS_ADAPTER_CONFIG_PATH, or CODELENS_POLICY_PATH is required to start the inference server",
+      "CODELENS_ADAPTER_CONFIG_JSON or CODELENS_ADAPTER_CONFIG_PATH is required to start the inference server",
     );
   }
 
@@ -95,6 +93,9 @@ async function main(): Promise<void> {
     isolationVerifiedEnv === "true" ? true : isolationVerifiedEnv === "false" ? false : undefined;
 
   const backends = loadBackendConfigs();
+  for (const b of backends)
+    if (!b.route || b.route.backendId !== b.id || b.route.destination !== b.defaultDestination)
+      process.stderr.write("[inference] route disabled: " + b.id + "\n");
   const registry = createAdapterRegistry({
     backends,
     forbiddenProbePaths,

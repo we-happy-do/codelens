@@ -42,7 +42,8 @@ export interface ConfinedDirEntry {
 }
 
 export type ReadConfinedTextResult =
-  { ok: true; content: string; bytesRead: number } | { ok: false; reason: ConfinedRejectReason };
+  | { ok: true; content: string; bytesRead: number }
+  | { ok: false; bytesRead: number; reason: ConfinedRejectReason };
 
 interface InternalRootState {
   fd: number;
@@ -430,6 +431,15 @@ export function openConfinedRoot(
     }
 
     const rootRealPath = fs.readlinkSync(`/proc/self/fd/${rootFd}`);
+    if (rootRealPath !== normalizedRoot) {
+      emit({
+        op: "open_root",
+        outcome: "rejected",
+        segmentCount: 0,
+        reason: "path_escape_blocked",
+      });
+      throw new ConfinedFsError("path_escape_blocked", "Root identity mismatch");
+    }
     const state: InternalRootState = {
       fd: rootFd,
       dev: rootStat.dev,
@@ -600,17 +610,19 @@ export function readConfinedTextFile(
       segmentCount: relSegments.length,
       reason: "root_closed",
     });
-    return { ok: false, reason: "root_closed" };
+    return { ok: false, reason: "root_closed", bytesRead: 0 };
   }
 
+  let totalBytes = 0;
   const reject = (reason: ConfinedRejectReason): ReadConfinedTextResult => {
     state.auditHook?.({
       op: "read_file",
       outcome: "rejected",
       segmentCount: relSegments.length,
       reason,
+      bytesRead: totalBytes,
     });
-    return { ok: false, reason };
+    return { ok: false, reason, bytesRead: totalBytes };
   };
 
   if (relSegments.length === 0) {
@@ -680,13 +692,17 @@ export function readConfinedTextFile(
     }
 
     const chunks: Buffer[] = [];
-    let totalBytes = 0;
+
     const chunkBuf = Buffer.allocUnsafe(
       Math.min(READ_CHUNK_BYTES, Math.max(1, opts.maxFileBytes + 1)),
     );
 
     while (true) {
-      const remaining = opts.maxFileBytes - totalBytes + 1;
+      const remaining = opts.maxFileBytes - totalBytes;
+      if (remaining === 0) {
+        if (fs.fstatSync(fileFd).size > totalBytes) return reject("file_too_large");
+        break;
+      }
       const toRead = Math.min(chunkBuf.length, remaining);
       const bytesRead = fs.readSync(fileFd, chunkBuf, 0, toRead, null);
       if (bytesRead === 0) {

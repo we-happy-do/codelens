@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +64,25 @@ function runNpmStep(repoRoot: string, script: string): void {
   }
 }
 
+export function withSnapshot(repo: string, revision: string, run: (dir: string) => void) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "codelens-verify-"));
+  try {
+    const paths = runGit(repo, ["ls-tree", "-rz", "--name-only", revision]).split("\0");
+    if (
+      paths.some(
+        (p) =>
+          /^(?:\.env.*|.*\.config\.json|.*\.(?:pem|key|p12|pfx))$/i.test(path.basename(p)) &&
+          ![".env.example", ".env.sample"].includes(p),
+      )
+    )
+      throw Error("Unsafe verification inputs");
+    runGit(repo, ["clone", "--quiet", "--shared", "--no-checkout", repo, dir]);
+    runGit(dir, ["checkout", "--quiet", "--detach", revision]);
+    run(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 function main(): void {
   const majorNode = Number(process.versions.node.split(".")[0]);
   if (majorNode !== 24) {
@@ -72,13 +92,24 @@ function main(): void {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const gitDir = path.resolve(repoRoot, runGit(repoRoot, ["rev-parse", "--git-dir"]));
   const startedClean = isWorkingTreeClean(repoRoot);
-  const initialTree = runGit(repoRoot, ["rev-parse", "HEAD^{tree}"]);
-
-  runNpmStep(repoRoot, "check");
-  runNpmStep(repoRoot, "build");
-  runNpmStep(repoRoot, "test:integration");
-  runNpmStep(repoRoot, "test:e2e");
-
+  const revision = runGit(repoRoot, ["rev-parse", "HEAD"]);
+  const initialTree = runGit(repoRoot, ["rev-parse", revision + "^{tree}"]);
+  function gates(dir: string) {
+    for (const script of ["check", "build", "test:integration", "test:e2e"])
+      runNpmStep(dir, script);
+  }
+  if (startedClean) {
+    withSnapshot(repoRoot, revision, (dir) => {
+      const install = spawnSync(
+        "npm",
+        ["ci", "--ignore-scripts", "--prefer-offline", "--no-audit"],
+        { cwd: dir, stdio: "inherit" },
+      );
+      if (install.status !== 0) throw Error("Snapshot dependency installation failed");
+      gates(dir);
+      if (!isWorkingTreeClean(dir)) throw Error("Verification snapshot changed");
+    });
+  } else gates(repoRoot);
   const stillClean = isWorkingTreeClean(repoRoot);
   const currentTree = runGit(repoRoot, ["rev-parse", "HEAD^{tree}"]);
   const stamp = writeVerifyStamp({

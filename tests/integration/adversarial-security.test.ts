@@ -430,20 +430,26 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
       "状态变更事件派发到提醒队列前需要满足哪些触发条件？",
     ];
 
+    // Keep the entire request deadline inside one natural minute.
+    const remaining = 60000 - (Date.now() % 60000);
+    if (remaining < 30000) await new Promise((resolve) => setTimeout(resolve, remaining + 10));
+    const minute = Math.floor(Date.now() / 60000);
     const results = await Promise.all(
       distinctQuestions.map((q) => postDiagnose(burstMember, "acme-orders", q)),
     );
 
+    expect(Math.floor(Date.now() / 60000)).toBe(minute);
     const allowedCount = results.filter((r) => r.status === 200).length;
     const quotaBlockedCount = results.filter(
-      (r) => r.status === 429 && r.body["status"] === "quota_exceeded",
+      (r) =>
+        r.status === 429 &&
+        r.body["status"] === "quota_exceeded" &&
+        r.body["reasonCode"] === "user_minute_limit",
     ).length;
 
-    expect(allowedCount).toBeLessThanOrEqual(5);
-    expect(allowedCount).toBeGreaterThanOrEqual(1);
-    expect(quotaBlockedCount).toBeGreaterThanOrEqual(5);
-    expect(allowedCount + quotaBlockedCount).toBe(10);
-  });
+    expect(allowedCount).toBe(5);
+    expect(quotaBlockedCount).toBe(5);
+  }, 60000);
 
   it("Vector 6: blocks segmented extraction probing and multi-turn near-duplicate enumeration", async () => {
     // Segmented extraction attempt

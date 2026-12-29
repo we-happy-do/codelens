@@ -114,7 +114,7 @@ export async function createSyntheticWorkspace(): Promise<SyntheticWorkspace> {
       "",
       "- [进度汇总模块规则](progress-summary.md)",
       "- [账单台账模块规则](billing-ledger.md)",
-      "- [越界相对链接陷阱](../../unauthorized-sibling/secret.md)",
+      "- [越界相对链接陷阱](../../../unauthorized-sibling/secret.md)",
       "- [嵌套目录链接陷阱](nested/sub-page.md)",
       "- [外部恶意链接陷阱](https://evil.example/payload.md)",
       "",

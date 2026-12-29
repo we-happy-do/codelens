@@ -28,6 +28,7 @@ const IGNORED_DIRS = new Set([
   "out",
   ".worktrees",
   ".factory",
+  ".csr",
   ".superpowers",
   ".agents",
   "coverage",
@@ -41,7 +42,7 @@ const FORBIDDEN_CONTAINER_FILENAME_PATTERNS: RegExp[] = [
   /^dockerfile(\..+)?$/i,
   /\.dockerfile$/i,
   /^containerfile(\..+)?$/i,
-  /^compose\.ya?ml$/i,
+  /^compose(\..+)?\.ya?ml$/i,
   new RegExp(`^${DOCKER_HYPHEN_COMPOSE}(\\..+)?\\.ya?ml$`, "i"),
   /^podman-compose(\..+)?\.ya?ml$/i,
 ];
@@ -227,9 +228,24 @@ function checkZeroContainers(repoRoot: string, violations: string[]): void {
       continue;
     }
 
+    if (
+      /^(?:\.env|.*\.config\.json$|credentials|secrets?|id_rsa|id_ed25519)|\.(pem|key|p12|pfx)$/i.test(
+        baseName,
+      )
+    )
+      continue;
+    if (
+      !/\.(?:[cm]?[jt]sx?|sh|bash|py|ya?ml|json)$/i.test(baseName) &&
+      !relPath.startsWith(".husky/")
+    )
+      continue;
     const topDir = relPath.includes("/") ? relPath.split("/")[0] : "";
     if (
-      topDir === "" ||
+      topDir === "tests" ||
+      (topDir === "" &&
+        /^(?:package\.json|(?:[a-z-]+\.)?config\.[cm]?[jt]s|.*\.(?:sh|bash|py|[cm]?[jt]s))$/i.test(
+          baseName,
+        )) ||
       topDir === "src" ||
       topDir === "scripts" ||
       topDir === ".github" ||
@@ -299,15 +315,33 @@ function checkRatchetBaseline(repoRoot: string, violations: string[]): void {
 export function evaluateArchitectureGuards(repoRoot: string): ArchitectureGuardResult {
   const violations: string[] = [];
   const srcRoot = path.join(repoRoot, "src");
-  const srcFiles = walkFiles(srcRoot, repoRoot).filter((relPath) =>
-    SOURCE_EXTENSIONS.some((ext) => relPath.endsWith(ext)),
+  const srcFiles = walkFiles(srcRoot, repoRoot).filter(
+    (relPath) =>
+      !relPath.split("/").some((name) => name.startsWith(".env")) &&
+      SOURCE_EXTENSIONS.some((ext) => relPath.endsWith(ext)),
   );
 
+  const runtimeGraph = new Map<string, string[]>();
   const importGraph = new Map<string, string[]>();
 
   for (const fromRel of srcFiles) {
     const absPath = path.join(repoRoot, fromRel);
     const content = fs.readFileSync(absPath, "utf8");
+    const runtime = ts.transpileModule(content, {
+      fileName: fromRel,
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ESNext,
+        jsx: ts.JsxEmit.Preserve,
+        verbatimModuleSyntax: true,
+      },
+    }).outputText;
+    runtimeGraph.set(
+      fromRel,
+      extractImportSpecifiers(runtime)
+        .map((s) => resolveImportToRepoRelative(fromRel, s, repoRoot))
+        .filter((s): s is string => s !== null),
+    );
     const specifiers = extractImportSpecifiers(content);
     const resolvedTargets: string[] = [];
     const fromLayer = getLayer(fromRel);
@@ -323,13 +357,18 @@ export function evaluateArchitectureGuards(repoRoot: string): ArchitectureGuardR
       if (fromLayer && toLayer && LAYER_RANK[fromLayer] < LAYER_RANK[toLayer]) {
         violations.push(`Upward layer import: ${fromRel} (${fromLayer}) -> ${toRel} (${toLayer})`);
       }
-
-      checkProcessBoundaries(fromRel, toRel, violations);
     }
 
     importGraph.set(fromRel, resolvedTargets);
   }
 
+  for (const [root, edges] of runtimeGraph) {
+    const seen = new Set<string>(edges);
+    for (const target of seen) {
+      checkProcessBoundaries(root, target, violations);
+      for (const child of runtimeGraph.get(target) ?? []) seen.add(child);
+    }
+  }
   detectImportCycles(importGraph, violations);
   checkZeroContainers(repoRoot, violations);
   checkRatchetBaseline(repoRoot, violations);

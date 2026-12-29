@@ -266,3 +266,19 @@ describe("parseVerifyEvidenceArgs", () => {
     expect(parsed.routes).toEqual(["login", "workbench-diagnosed"]);
   });
 });
+it("allows removed drafts", () => {
+  expect(
+    evaluatePrDocs({ repoRoot: process.cwd(), changedFiles: ["docs/research/deleted.md"] }).ok,
+  ).toBe(true);
+});
+it("binds verification inputs to the committed tree", async () => {
+  const { withSnapshot } = await import("../../scripts/verify");
+  const { execFileSync } = await import("node:child_process");
+  const rev = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  withSnapshot(process.cwd(), rev, (dir: string) => {
+    expect(dir).not.toBe(process.cwd());
+    expect(fs.readFileSync(path.join(dir, "package.json"), "utf8")).toBe(
+      execFileSync("git", ["show", rev + ":package.json"], { encoding: "utf8" }),
+    );
+  });
+});

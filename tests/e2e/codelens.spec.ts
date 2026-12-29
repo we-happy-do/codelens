@@ -26,11 +26,8 @@ const chunks = [];
 process.stdin.on("data", (c) => chunks.push(c));
 process.stdin.on("end", () => {
   const prompt = Buffer.concat(chunks).toString("utf8");
-  const isConflict =
-    prompt.includes("conflicting-wiki-app") ||
-    prompt.includes("自动实时重算") ||
-    prompt.includes("冲突");
-
+const evidence=prompt.split("<evidences>")[1]?.split("</evidences>")[0]??"";
+const isConflict=evidence.includes('conflictHint="true"')
   if (isConflict) {
     process.stdout.write(JSON.stringify({
       outcome: "conflicting_evidence",
@@ -38,7 +35,7 @@ process.stdin.on("end", () => {
       moduleAlias: "进度汇总模块",
       categoryCode: "config_default_override",
       actionCode: "compare_rule_and_implementation",
-      evidenceIds: ["EV-1"],
+      evidenceIds: ["EV-1","EV-2"],
       hasConflict: true,
     }));
   } else {
@@ -259,7 +256,7 @@ test.describe("CodeLens Full Browser E2E", () => {
       await memberPage.locator("#project-select").selectOption("acme-orders");
       await memberPage
         .locator("#symptom-input")
-        .fill("订单子项状态变更为已完成时，为什么进度汇总没有触发重算？");
+        .fill("订单子项状态变更为已完成时，为什么进度汇总没有触发自动实时重算？");
       await memberPage.getByRole("button", { name: "开始定位" }).click();
 
       const statusRegion = memberPage.getByTestId("diagnosis-status-region");

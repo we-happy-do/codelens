@@ -404,25 +404,7 @@ describe("DiagnoseWorkbench state reset & admin panel invariants", () => {
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ events: makeEvents(20, "p1") }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ events: makeEvents(5, "p2") }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ events: makeEvents(3, "filtered") }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
-
+      .mockResolvedValueOnce(Response.json({ events: makeEvents(20, "p1") }));
     render(<AdminAuditPanel />);
 
     await waitFor(() => {
@@ -434,10 +416,19 @@ describe("DiagnoseWorkbench state reset & admin panel invariants", () => {
     expect(prevBtn).toBeDisabled();
     expect(nextBtn).not.toBeDisabled();
 
+    fetchSpy
+      .mockReset()
+      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ events: makeEvents(5, "p2") }))
+      .mockResolvedValueOnce(Response.json({ events: makeEvents(3, "filtered") }));
+    fireEvent.change(screen.getByLabelText("项目 ID"), { target: { value: "failed" } });
+    fireEvent.click(screen.getByRole("button", { name: "查询" }));
+    await screen.findByRole("alert");
     fireEvent.click(nextBtn);
     await waitFor(() => {
       expect(screen.getByText("第 2 页")).toBeInTheDocument();
     });
+    expect(String(fetchSpy.mock.calls[1]?.[0])).not.toContain("failed");
     expect(fetchSpy).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("limit=20&offset=20"),
@@ -457,4 +448,65 @@ describe("DiagnoseWorkbench state reset & admin panel invariants", () => {
       expect.any(Object),
     );
   });
+});
+
+import { AppShell } from "@/components/AppShell";
+const router = { replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+it("keeps the session visible after a failed logout", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ user: SAMPLE_MEMBERS[0], csrfToken: "csrf" }))
+    .mockResolvedValueOnce(Response.json({}, { status: 500 }));
+  render(
+    <AppShell activeNav="diagnose" title="定位">
+      会话内容
+    </AppShell>,
+  );
+  const button = screen.getByLabelText("退出登录");
+  expect.soft(button).toBeDisabled();
+  await screen.findByText("会话内容");
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(button).toBeEnabled();
+});
+it("sends only a single membership intent", async () => {
+  const spy = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ project: SAMPLE_ADMIN_PROJECTS[0] }));
+  render(
+    <AdminProjectsPanel
+      csrfToken="token"
+      initialProjects={SAMPLE_ADMIN_PROJECTS}
+      initialMembers={SAMPLE_MEMBERS}
+    />,
+  );
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({
+    membership: { userId: "u-member-1", grant: false },
+  });
+});
+it("blocks last admin demotion", () => {
+  render(<AdminMembersPanel csrfToken="token" initialMembers={SAMPLE_MEMBERS} />);
+  expect(screen.getByText("改为成员")).toBeDisabled();
+});
+it("describes only project-level permission", () => {
+  render(<DiagnoseWorkbench csrfToken="token" initialProjects={SAMPLE_PROJECTS} />);
+  expect(screen.queryByText(/批准向指定后端/)).toBeNull();
+});
+it("does not label implementation-only uncertainty as a document conflict", () => {
+  render(
+    <DiagnoseWorkbench
+      csrfToken="token"
+      initialProjects={SAMPLE_PROJECTS}
+      initialStatus="completed"
+      initialResult={{
+        status: "completed",
+        hasConflict: true,
+        evidenceKinds: ["source"],
+        summary: "现有线索存在冲突",
+      }}
+    />,
+  );
+  expect(screen.getByRole("alert")).not.toHaveTextContent("规则与实现冲突");
 });

@@ -184,3 +184,18 @@ describe("ModelDiagnosisSchema and verifyAndRenderDiagnosis", () => {
     expect(report.rejectionReason).toBe("invalid_model_output");
   });
 });
+it("does not claim a cross-source conflict for implementation alone", () => {
+  const r = verifyAndRenderDiagnosis(
+    {
+      outcome: "conflicting_evidence",
+      confidence: "medium",
+      moduleAlias: "进度汇总模块",
+      categoryCode: "recalculation_not_triggered",
+      actionCode: "verify_state_change_events",
+      evidenceIds: ["EV-2"],
+    },
+    createRenderContext(),
+  );
+  expect(r.uncertaintyNotice).toBeTruthy();
+  expect(r.uncertaintyNotice).not.toContain("文档");
+});

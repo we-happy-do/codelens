@@ -73,6 +73,16 @@ export function buildDiagnosisPrompt(input: AdapterDiagnoseInput): string {
     `Allowed actionCode values (or null): ${ACTION_CODES.join(", ")}`,
     `Allowed evidenceIds: ${input.snippets.map((s) => s.id).join(", ") || "(none)"}`,
     "",
+    JSON.stringify({
+      ...MODEL_DIAGNOSIS_JSON_SCHEMA,
+      properties: {
+        ...MODEL_DIAGNOSIS_JSON_SCHEMA.properties,
+        moduleAlias: { enum: [...input.allowedModuleAliases, null] },
+        evidenceIds: input.snippets.length
+          ? { type: "array", maxItems: 8, items: { enum: input.snippets.map((s) => s.id) } }
+          : { type: "array", maxItems: 0 },
+      },
+    }),
     "<question>",
     input.sanitizedQuestion,
     "</question>",
@@ -178,12 +188,21 @@ export function parseStrictModelOutput(
       const line = lines[i];
       if (!line) continue;
       const lineParsed = tryParseJson(line);
-      if (lineParsed !== undefined) {
-        const validated = unwrapCliEnvelope(lineParsed, "opencode");
-        if (validated) {
-          return { ok: true, output: validated };
-        }
-      }
+      if (!lineParsed || typeof lineParsed !== "object" || Array.isArray(lineParsed))
+        return { ok: false };
+      const event = lineParsed as Record<string, unknown>;
+      if (
+        !(
+          "outcome" in event ||
+          "text" in event ||
+          event.type === "text" ||
+          (event.part && typeof event.part === "object" && "text" in event.part)
+        ) &&
+        ["step_start", "step_finish"].includes(String(event.type))
+      )
+        continue;
+      const validated = unwrapCliEnvelope(event, "opencode");
+      return validated ? { ok: true, output: validated } : { ok: false };
     }
   }
 

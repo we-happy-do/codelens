@@ -1,13 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 
-STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
-
-if [ -n "$STAGED_FILES" ]; then
-  echo "$STAGED_FILES" | while IFS= read -r file; do
+exec bash -eu -o pipefail -c 'git diff --cached --name-only -z --diff-filter=ACMR | while IFS= read -r -d "" file; do
     [ -z "$file" ] && continue
     case "$file" in
-      .env|.env.*)
+      .env*|*/.env*)
         if [ "$file" != ".env.example" ] && [ "$file" != ".env.sample" ]; then
           echo "[pre-commit] Blocked sensitive env file: $file" >&2
           exit 1
@@ -24,14 +21,13 @@ if [ -n "$STAGED_FILES" ]; then
     esac
 
     base="$(basename "$file")"
-    if echo "$base" | grep -Eiq '^(dockerfile(\..+)?|containerfile(\..+)?|compose\.ya?ml|(docker|podman)[-]compose(\..+)?\.ya?ml|.*\.dockerfile)$'; then
+    if echo "$base" | grep -Eiq "^(dockerfile(\..+)?|containerfile(\..+)?|compose\.ya?ml|(docker|podman)[-]compose(\..+)?\.ya?ml|.*\.dockerfile)$"; then
       echo "[pre-commit] Blocked forbidden container artifact: $file" >&2
       exit 1
     fi
   done
-fi
 
 npm run format:check
 npm run lint
 npm run typecheck
-npx tsx scripts/arch-guards.ts
+npx tsx scripts/arch-guards.ts'

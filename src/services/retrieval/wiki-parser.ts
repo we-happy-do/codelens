@@ -189,9 +189,10 @@ export function parseConfinedWiki(
       maxFileBytes: maxBytes,
       allowedExtensions: WIKI_ALLOWED_EXTENSIONS,
     });
+    bytesRead += indexRead.bytesRead;
     if (indexRead.ok) {
       hasIndex = true;
-      bytesRead += indexRead.bytesRead;
+
       const extracted = extractSafeFlatWikiLinks(indexRead.content);
       ignoredLinks = extracted.ignoredCount;
       for (const name of extracted.validFileNames) {
@@ -222,10 +223,10 @@ export function parseConfinedWiki(
       maxFileBytes: maxBytes,
       allowedExtensions: WIKI_ALLOWED_EXTENSIONS,
     });
+    bytesRead += readRes.bytesRead;
     if (!readRes.ok) {
       continue;
     }
-    bytesRead += readRes.bytesRead;
 
     const parsed = parseFrontmatter(readRes.content);
     pages.push({

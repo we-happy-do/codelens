@@ -34,6 +34,15 @@ describe("Retrieval Service — Wiki parser, bounded retriever, network guard & 
     await ws.cleanup();
   });
 
+  it("targets an existing unauthorized sibling in the wiki fixture", () => {
+    const dir = path.join(ws.paths.acmeOrdersCore, "docs/wiki");
+    const link = fs
+      .readFileSync(path.join(dir, "index.md"), "utf8")
+      .match(/\(([^)]*unauthorized-sibling\/secret.md)\)/)?.[1];
+    expect(path.resolve(dir, link ?? "")).toBe(
+      path.join(ws.paths.unauthorizedSibling, "secret.md"),
+    );
+  });
   it("retrieves multi-root wiki + source evidence for progress-summary with zero paths, line numbers, or secret canaries", () => {
     const auditEvents: FileOpenAuditEvent[] = [];
     const res = retrieveProjectEvidence(
@@ -366,7 +375,7 @@ describe("Retrieval Service — Wiki parser, bounded retriever, network guard & 
 
   it("serves authenticated HTTP-over-UDS endpoints (/health, /metadata, /retrieve) and enforces 401/403", async () => {
     const socketPath = path.join(
-      os.tmpdir(),
+      fs.mkdtempSync(path.join(os.tmpdir(), "retrieval-")),
       `codelens-retrieval-${process.pid}-${Date.now()}.sock`,
     );
     const authToken = "internal-retrieval-token-secret-9876543210";
@@ -446,6 +455,7 @@ describe("Retrieval Service — Wiki parser, bounded retriever, network guard & 
     } finally {
       await server.close();
       expect(fs.existsSync(socketPath)).toBe(false);
+      fs.rmdirSync(path.dirname(socketPath));
     }
   });
 });

@@ -31,7 +31,8 @@ export function hashPassword(password: string): string {
   return `${SCRYPT_PREFIX}$${DEFAULT_SCRYPT_N}$${DEFAULT_SCRYPT_R}$${DEFAULT_SCRYPT_P}$${salt.toString("hex")}$${derived.toString("hex")}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+let pendingChecks = 0;
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   if (typeof password !== "string" || password.length === 0) {
     return false;
   }
@@ -83,20 +84,23 @@ export function verifyPassword(password: string, storedHash: string): boolean {
     return false;
   }
 
+  if (pendingChecks >= 4) return false;
+  pendingChecks++;
   try {
     const maxmem = Math.max(64 * 1024 * 1024, 256 * N * r);
-    const derived = crypto.scryptSync(password, salt, expectedKey.length, {
-      N,
-      r,
-      p,
-      maxmem,
-    });
+    const derived = await new Promise<Buffer>((resolve, reject) =>
+      crypto.scrypt(password, salt, expectedKey.length, { N, r, p, maxmem }, (err, key) =>
+        err ? reject(err) : resolve(key),
+      ),
+    );
     if (derived.length !== expectedKey.length) {
       return false;
     }
     return crypto.timingSafeEqual(derived, expectedKey);
   } catch {
     return false;
+  } finally {
+    pendingChecks--;
   }
 }
 

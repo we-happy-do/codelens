@@ -18,7 +18,11 @@ import { PATCH as adminProjectPatch } from "@/app/api/admin/projects/[id]/route"
 import { queryAuditEvents } from "@/data/audit-repo";
 import { runMigrations } from "@/data/migrate";
 import { createDbPool } from "@/data/pool";
-import { setProjectMembers } from "@/data/projects-repo";
+import {
+  getProjectSettings,
+  upsertProjectBackendSetting,
+  setProjectMembers,
+} from "@/data/projects-repo";
 import { bootstrapAdmin, createUser } from "@/data/users-repo";
 import { hashPassword } from "@/security/crypto";
 import { createAdapterRegistry } from "@/services/inference/adapters/registry";
@@ -229,8 +233,24 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
       },
     });
     setWebDepsForTest(deps);
+    const adminSession = await login("rootadmin", "AdminPassword!2026");
+    adminCookie = adminSession.cookie;
+    adminCsrf = adminSession.csrf;
+    const memberSession = await login("alice_member", "MemberPassword!2026");
+    memberCookie = memberSession.cookie;
+    memberCsrf = memberSession.csrf;
   });
 
+  async function login(username: string, password: string) {
+    const r = await loginPost(
+      makeRequest("/api/auth/login", {
+        method: "POST",
+        origin: ORIGIN,
+        body: { username, password },
+      }),
+    );
+    return { cookie: extractSessionCookie(r), csrf: (await r.json()).csrfToken as string };
+  }
   afterAll(async () => {
     setWebDepsForTest(null);
     if (deps) {
@@ -300,8 +320,6 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
     expect(adminBody.user.username).toBe("rootadmin");
     expect(adminBody.user.role).toBe("admin");
     expect(adminBody.csrfToken.length).toBeGreaterThanOrEqual(32);
-    adminCookie = extractSessionCookie(adminRes);
-    adminCsrf = adminBody.csrfToken;
 
     const memberRes = await loginPost(
       makeRequest("/api/auth/login", {
@@ -316,8 +334,8 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
       csrfToken: string;
     };
     expect(memberBody.user.role).toBe("member");
-    memberCookie = extractSessionCookie(memberRes);
-    memberCsrf = memberBody.csrfToken;
+    const memberCookie = extractSessionCookie(memberRes);
+    const memberCsrf = memberBody.csrfToken;
 
     const meRes = await meGet(makeRequest("/api/auth/me", { cookie: memberCookie }));
     expect(meRes.status).toBe(200);
@@ -555,122 +573,213 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
     expect(invalidMemberBody.error).toBe("invalid_member_id");
   });
 
+  it("bounds oversized diagnosis bodies", async () => {
+    const res = await diagnosePost(
+      makeRequest("/api/diagnose", {
+        method: "POST",
+        cookie: memberCookie,
+        csrfToken: memberCsrf,
+        origin: ORIGIN,
+        body: { extra: "x".repeat(50000) },
+      }),
+    );
+    expect(res.status).toBe(413);
+  });
+  it("keeps valid long questions within retrieval protocol", async () => {
+    const res = await diagnosePost(
+      makeRequest("/api/diagnose", {
+        method: "POST",
+        cookie: memberCookie,
+        csrfToken: memberCsrf,
+        origin: ORIGIN,
+        body: { question: "进度汇总模块" + "x".repeat(120), projectId: "acme-orders" },
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+  it("rejects last admin demotion", async () => {
+    const id = (await deps.pool.query("select id from users where role='admin'")).rows[0].id;
+    const r = await adminMemberPatch(
+      makeRequest("/api/admin/members/" + id, {
+        method: "PATCH",
+        cookie: adminCookie,
+        csrfToken: adminCsrf,
+        origin: ORIGIN,
+        body: { role: "member" },
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+    try {
+      expect(r.status).toBe(400);
+    } finally {
+      await deps.pool.query("update users set role='admin' where id=$1", [id]);
+    }
+  });
+  it("rolls back combined changes and permits disabling obsolete settings", async () => {
+    const id = "missing-wiki-app";
+    const patch = (body: Record<string, unknown>) =>
+      adminProjectPatch(
+        makeRequest("/api/admin/projects/" + id, {
+          method: "PATCH",
+          cookie: adminCookie,
+          csrfToken: adminCsrf,
+          origin: ORIGIN,
+          body,
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+    try {
+      expect((await patch({ enabled: false, memberUserIds: ["missing"] })).status).toBe(400);
+      expect.soft(await getProjectSettings(deps.pool, id)).toBeNull();
+      await upsertProjectBackendSetting(deps.pool, {
+        projectId: id,
+        defaultBackendId: "agy",
+        enabled: true,
+      });
+      expect.soft((await patch({ enabled: false })).status).toBe(200);
+      expect
+        .soft((await patch({ membership: { userId: memberUserId, grant: false } })).status)
+        .toBe(200);
+      expect
+        .soft(await getProjectSettings(deps.pool, id))
+        .toMatchObject({ enabled: false, defaultBackendId: "agy" });
+    } finally {
+      await deps.pool.query("delete from project_settings where project_id=$1", [id]);
+      await setProjectMembers(deps.pool, id, [memberUserId]);
+    }
+  });
   it("enforces immediate live revocation (RF-4) on membership removal and account disable", async () => {
-    // Diagnosis #1 succeeds for authorized member
-    const diag1 = await diagnosePost(
-      makeRequest("/api/diagnose", {
-        method: "POST",
-        cookie: memberCookie,
-        csrfToken: memberCsrf,
-        origin: ORIGIN,
-        body: {
-          projectId: "acme-orders",
-          question: "订单子项状态变为 COMPLETED 后为什么进度汇总没有重算",
-        },
-      }),
+    const originalId = memberUserId;
+    const temp = await createUser(deps.pool, {
+      username: "revocation_member",
+      passwordHash: hashPassword("MemberPassword!2026"),
+      role: "member",
+    });
+    await setProjectMembers(deps.pool, "acme-orders", [originalId, temp.id]);
+    const { cookie: memberCookie, csrf: memberCsrf } = await login(
+      "revocation_member",
+      "MemberPassword!2026",
     );
-    expect(diag1.status).toBe(200);
-    expect(diag1.headers.get("cache-control")).toBe("no-store");
-    const diag1Body = (await diag1.json()) as {
-      status: string;
-      summary: string;
-      moduleAlias: string;
-    };
-    expect(diag1Body.status).toBe("completed");
-    expect(diag1Body.moduleAlias).toBe("progress-summary");
-    expect(diag1Body.summary).toContain("可能未触发重算");
+    const { cookie: adminCookie, csrf: adminCsrf } = await login("rootadmin", "AdminPassword!2026");
+    try {
+      // Diagnosis #1 succeeds for authorized member
+      const diag1 = await diagnosePost(
+        makeRequest("/api/diagnose", {
+          method: "POST",
+          cookie: memberCookie,
+          csrfToken: memberCsrf,
+          origin: ORIGIN,
+          body: {
+            projectId: "acme-orders",
+            question: "订单子项状态变为 COMPLETED 后为什么进度汇总没有重算",
+          },
+        }),
+      );
+      expect(diag1.status).toBe(200);
+      expect(diag1.headers.get("cache-control")).toBe("no-store");
+      const diag1Body = (await diag1.json()) as {
+        status: string;
+        summary: string;
+        moduleAlias: string;
+      };
+      expect(diag1Body.status).toBe("completed");
+      expect(diag1Body.moduleAlias).toBe("progress-summary");
+      expect(diag1Body.summary).toContain("可能未触发重算");
 
-    // Admin revokes alice_member from acme-orders
-    const revokeRes = await adminProjectPatch(
-      makeRequest("/api/admin/projects/acme-orders", {
-        method: "PATCH",
-        cookie: adminCookie,
-        csrfToken: adminCsrf,
-        origin: ORIGIN,
-        body: { memberUserIds: [] },
-      }),
-      { params: Promise.resolve({ id: "acme-orders" }) },
-    );
-    expect(revokeRes.status).toBe(200);
+      // Admin revokes the isolated member from acme-orders
+      const revokeRes = await adminProjectPatch(
+        makeRequest("/api/admin/projects/acme-orders", {
+          method: "PATCH",
+          cookie: adminCookie,
+          csrfToken: adminCsrf,
+          origin: ORIGIN,
+          body: { memberUserIds: [originalId] },
+        }),
+        { params: Promise.resolve({ id: "acme-orders" }) },
+      );
+      expect(revokeRes.status).toBe(200);
 
-    // Immediate next diagnosis with SAME valid cookie + CSRF token fails with 403 permission_denied
-    const diag2 = await diagnosePost(
-      makeRequest("/api/diagnose", {
-        method: "POST",
-        cookie: memberCookie,
-        csrfToken: memberCsrf,
-        origin: ORIGIN,
-        body: {
-          projectId: "acme-orders",
-          question: "账单台账为什么没有触发重算",
-        },
-      }),
-    );
-    expect(diag2.status).toBe(403);
-    const diag2Body = (await diag2.json()) as { status: string };
-    expect(diag2Body.status).toBe("permission_denied");
+      // Immediate next diagnosis with SAME valid cookie + CSRF token fails with 403 permission_denied
+      const diag2 = await diagnosePost(
+        makeRequest("/api/diagnose", {
+          method: "POST",
+          cookie: memberCookie,
+          csrfToken: memberCsrf,
+          origin: ORIGIN,
+          body: {
+            projectId: "acme-orders",
+            question: "账单台账为什么没有触发重算",
+          },
+        }),
+      );
+      expect(diag2.status).toBe(403);
+      const diag2Body = (await diag2.json()) as { status: string };
+      expect(diag2Body.status).toBe("permission_denied");
 
-    // Re-add member, then disable account -> immediate 403 permission_denied on very next request
-    await adminProjectPatch(
-      makeRequest("/api/admin/projects/acme-orders", {
-        method: "PATCH",
-        cookie: adminCookie,
-        csrfToken: adminCsrf,
-        origin: ORIGIN,
-        body: { memberUserIds: [memberUserId] },
-      }),
-      { params: Promise.resolve({ id: "acme-orders" }) },
-    );
+      // Re-add member, then disable account -> immediate 403 permission_denied on very next request
+      await adminProjectPatch(
+        makeRequest("/api/admin/projects/acme-orders", {
+          method: "PATCH",
+          cookie: adminCookie,
+          csrfToken: adminCsrf,
+          origin: ORIGIN,
+          body: { memberUserIds: [originalId, temp.id] },
+        }),
+        { params: Promise.resolve({ id: "acme-orders" }) },
+      );
 
-    const disableRes = await adminMemberPatch(
-      makeRequest(`/api/admin/members/${memberUserId}`, {
-        method: "PATCH",
-        cookie: adminCookie,
-        csrfToken: adminCsrf,
-        origin: ORIGIN,
-        body: { status: "disabled" },
-      }),
-      { params: Promise.resolve({ id: memberUserId }) },
-    );
-    expect(disableRes.status).toBe(200);
+      const disableRes = await adminMemberPatch(
+        makeRequest(`/api/admin/members/${temp.id}`, {
+          method: "PATCH",
+          cookie: adminCookie,
+          csrfToken: adminCsrf,
+          origin: ORIGIN,
+          body: { status: "disabled" },
+        }),
+        { params: Promise.resolve({ id: temp.id }) },
+      );
+      expect(disableRes.status).toBe(200);
 
-    const afterDisableProjects = await projectsGet(
-      makeRequest("/api/projects", { cookie: memberCookie }),
-    );
-    expect(afterDisableProjects.status).toBe(403);
-    const afterDisableProjectsBody = (await afterDisableProjects.json()) as { status: string };
-    expect(afterDisableProjectsBody.status).toBe("permission_denied");
+      const afterDisableProjects = await projectsGet(
+        makeRequest("/api/projects", { cookie: memberCookie }),
+      );
+      expect(afterDisableProjects.status).toBe(403);
+      const afterDisableProjectsBody = (await afterDisableProjects.json()) as { status: string };
+      expect(afterDisableProjectsBody.status).toBe("permission_denied");
 
-    const afterDisableDiag = await diagnosePost(
-      makeRequest("/api/diagnose", {
-        method: "POST",
-        cookie: memberCookie,
-        csrfToken: memberCsrf,
-        origin: ORIGIN,
-        body: {
-          projectId: "acme-orders",
-          question: "通知中继模块为什么没有发出状态事件",
-        },
-      }),
-    );
-    expect(afterDisableDiag.status).toBe(403);
-    const afterDisableDiagBody = (await afterDisableDiag.json()) as { status: string };
-    expect(afterDisableDiagBody.status).toBe("permission_denied");
+      const afterDisableDiag = await diagnosePost(
+        makeRequest("/api/diagnose", {
+          method: "POST",
+          cookie: memberCookie,
+          csrfToken: memberCsrf,
+          origin: ORIGIN,
+          body: {
+            projectId: "acme-orders",
+            question: "通知中继模块为什么没有发出状态事件",
+          },
+        }),
+      );
+      expect(afterDisableDiag.status).toBe(403);
+      const afterDisableDiagBody = (await afterDisableDiag.json()) as { status: string };
+      expect(afterDisableDiagBody.status).toBe("permission_denied");
 
-    // Logout works for admin and revokes session
-    const logoutRes = await logoutPost(
-      makeRequest("/api/auth/logout", {
-        method: "POST",
-        cookie: adminCookie,
-        csrfToken: adminCsrf,
-        origin: ORIGIN,
-      }),
-    );
-    expect(logoutRes.status).toBe(200);
-    expect(logoutRes.headers.get("cache-control")).toBe("no-store");
+      // Logout works for admin and revokes session
+      const logoutRes = await logoutPost(
+        makeRequest("/api/auth/logout", {
+          method: "POST",
+          cookie: adminCookie,
+          csrfToken: adminCsrf,
+          origin: ORIGIN,
+        }),
+      );
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.headers.get("cache-control")).toBe("no-store");
 
-    const afterLogoutMe = await meGet(makeRequest("/api/auth/me", { cookie: adminCookie }));
-    expect(afterLogoutMe.status).toBe(401);
+      const afterLogoutMe = await meGet(makeRequest("/api/auth/me", { cookie: adminCookie }));
+      expect(afterLogoutMe.status).toBe(401);
+    } finally {
+      await setProjectMembers(deps.pool, "acme-orders", [originalId]);
+    }
   });
 
   it("spawns isolated processes with strictly segregated env vars and passes startup probe", async () => {

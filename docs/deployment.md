@@ -26,17 +26,18 @@ CodeLens 本身不提供容器镜像构建脚本，也不在运行时创建、�
 
 ## 2. Linux 最小权限 UID 与文件系统隔离
 
-建议创建三个互不共享写权限的系统账号（`codelens-web`、`codelens-ret`、`codelens-inf`）及共享 IPC 组（`codelens-ipc`）：
+建议创建三个互不共享写权限的系统账号（`codelens-web`、`codelens-ret`、`codelens-inf`），各账号使用同名私有组。
 
-1. **只读策略文件 (`/etc/codelens/codelens.policy.json`)**：
-   - 属主 `root:codelens-ipc`，权限 `0440`（仅启动时由 Retrieval 与 Inference 只读加载，运行期不可被任何应用进程修改；Web 进程严禁配置或读取该策略路径）。
-   - 修改策略后必须重启 Retrieval 与 Inference 进程。
+1. **只读配置**
+   - 检索策略 /etc/codelens/codelens.policy.json 归 root:codelens-ret，独立推理配置 /etc/codelens/inference.json 归 root:codelens-inf。均使用 0440，Web 不加入这两个组。配置修改后重启对应服务。
+   - 推理配置包含 schemaVersion 1 和 backends 数组。明确设置下文的 route，省略时该后端禁用，启动日志提示 route disabled。禁止复用检索策略。
 2. **白名单代码根目录**：
    - 挂载选项建议 `ro,nosuid,nodev,noexec`。
    - 目录权限仅授予 `codelens-ret` 只读权限；`codelens-web` 与 `codelens-inf` 对代码根目录必须返回 `EACCES`（权限拒绝）。
    - 严禁将 CodeLens 自身部署目录或含 `.env` / 凭据的目录挂载到白名单下。
 3. **IPC Socket 目录 (`/run/codelens/`)**：
-   - 权限 `0750`，属主 `root:codelens-ipc`，仅限本地 Unix Domain Socket 通信；若使用 TCP，仅绑定 `127.0.0.1`。
+   - 创建 retrieval 和 inference 两个子目录，分别归 codelens-ret:ret-ipc 和 codelens-inf:inf-ipc，权限 2750。每组仅加入对应服务与 Web。父目录归 root，0755。服务端与 Web 均配置对应子目录内的 service.sock。setgid 目录继承专属组，套接字权限 0660。单账号私有目录使用 0700，套接字默认 0600。
+   - 套接字目录须支持本地硬链接，服务在私有子目录绑定后独占发布，并在关闭时核对设备号和 inode。路径已占用时启动失败。仅在确认服务停机且端点确为失效套接字后由运维清理，禁止覆盖普通文件。TCP 仅绑定 127.0.0.1。
 4. **Inference 临时工作区**：
    - `codelens-inf` 仅在专属临时目录（如 `TMPDIR=/var/tmp/codelens-inf`，权限 `0700`）下按请求创建 `0700` 沙箱目录并在请求结束/超时后立即删除。
 
@@ -85,14 +86,18 @@ CodeLens 本身不提供容器镜像构建脚本，也不在运行时创建、�
 | `CODELENS_FINGERPRINT_SALT`      | Web                               | 连续近似探测指纹加盐密钥（至少 32 字节高熵随机值）                      |
 | `CODELENS_ALLOWED_ORIGINS`       | Web                               | 逗号分隔的允许来源白名单，用于 CSRF 来源校验                            |
 | `CODELENS_COOKIE_SECURE`         | Web                               | 是否强制 `Secure` Cookie（生产默认 `true`）                             |
-| `CODELENS_SESSION_TTL_MS`        | Web                               | 会话有效期毫秒数（默认 `28800000`，即 8 小时）                          |
-| `CODELENS_AUDIT_RETENTION_DAYS`  | Web                               | 脱敏审计留存天数，默认 `30`                                             |
-| `CODELENS_POLICY_PATH`           | Retrieval（及可选 Inference）     | 部署者只读策略 JSON 绝对路径；**严禁在 Web 进程设置**                   |
+| `CODELENS_SESSION_TTL_MS`        | Web                               | 会话有效期毫秒数，至少 60000（默认 `28800000`，即 8 小时）              |
+| `CODELENS_AUDIT_RETENTION_DAYS`  | 每日清理任务                      | 脱敏审计留存天数，默认 `30`                                             |
+| `CODELENS_POLICY_PATH`           | Retrieval                         | 部署者只读策略 JSON 绝对路径；**严禁在 Web 进程设置**                   |
 | `CODELENS_HASH_SECRET`           | Retrieval                         | 文件内容加盐哈希 HMAC 密钥（未设置时由内部令牌派生）                    |
-| `CODELENS_ADAPTER_CONFIG_PATH`   | Inference                         | 适配器配置 JSON 路径（可指向只读策略文件或独立后端配置）                |
+| `CODELENS_ADAPTER_CONFIG_PATH`   | Inference                         | 适配器配置 JSON 路径（仅独立后端配置）                                  |
 | `CODELENS_ADAPTER_AUTH_ENV_VARS` | Inference                         | 逗号分隔的允许透传至适配器的模型凭据环境变量名白名单                    |
 | `CODELENS_ISOLATION_VERIFIED`    | Inference                         | 运维确认满足最小权限与隔离基线后显式设为 `true`（未验证时 fail-closed） |
 | `CODELENS_FORBIDDEN_PROBE_PATHS` | Inference / Probe                 | 逗号分隔的禁止路径列表，用于验证 Web 与 Inference 均不可读代码根目录    |
+
+由密钥管理器向生产 Web 和探针注入相同的 CODELENS_FINGERPRINT_SALT，可用 openssl rand -hex 32 一次生成并安全保存。反向代理部署须在 CODELENS_ALLOWED_ORIGINS 中填写可信外部完整来源（含协议和端口）。
+
+部署者需配置每日任务，在应用目录注入 DATABASE_URL 与可选的正整数 CODELENS_AUDIT_RETENTION_DAYS，运行 npm run audit:prune，默认保留 30 天。监控退出码和最近成功时间，失败或漏跑时告警并补跑。
 
 ## 5. 初始化、启动探针与外发风险确认
 

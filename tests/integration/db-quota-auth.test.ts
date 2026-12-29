@@ -26,9 +26,11 @@ describe("Data Layer: migrations, auth/RBAC, atomic quotas, budgets & audit", ()
   let pgInstance: TempPgInstance;
   let pool: Pool;
 
+  let firstApplied: string[] = [];
   beforeAll(async () => {
     pgInstance = await startTempPg();
     pool = createDbPool(pgInstance.databaseUrl);
+    firstApplied = await runMigrations(pool);
   });
 
   afterAll(async () => {
@@ -41,7 +43,6 @@ describe("Data Layer: migrations, auth/RBAC, atomic quotas, budgets & audit", ()
   });
 
   it("runs migrations idempotently and contains zero sensitive columns", async () => {
-    const firstApplied = await runMigrations(pool);
     expect(firstApplied).toContain("001_initial_schema.sql");
 
     const secondApplied = await runMigrations(pool);
@@ -72,7 +73,9 @@ describe("Data Layer: migrations, auth/RBAC, atomic quotas, budgets & audit", ()
     expect(admin?.role).toBe("admin");
     expect(admin?.status).toBe("active");
     expect(admin?.passwordHash.startsWith("scrypt$")).toBe(true);
-    expect(verifyPassword("SuperStrongBootstrapPassword!2026", admin!.passwordHash)).toBe(true);
+    expect(await verifyPassword("SuperStrongBootstrapPassword!2026", admin!.passwordHash)).toBe(
+      true,
+    );
     expect(await usersRepo.countAdmins(pool)).toBe(1);
 
     const second = await bootstrapAdmin(pool, {
@@ -322,6 +325,79 @@ describe("Data Layer: migrations, auth/RBAC, atomic quotas, budgets & audit", ()
     expect(b3).toEqual({ allowed: true, uniqueFiles24h: 1, bytes24h: 4096 });
   });
 
+  it("preserves later charges and disabled state across partial updates", async () => {
+    const user = await usersRepo.createUser(pool, {
+      username: "ordering",
+      role: "member",
+      passwordHash: hashPassword("test"),
+    });
+    const projectId = "ordering";
+    for (const time of [20000, 10000])
+      await quotaRepo.chargeExtractionBudget(pool, {
+        userId: user.id,
+        projectId,
+        fileHashes: ["a"],
+        snippetBytes: 1,
+        now: new Date(time),
+      });
+    expect
+      .soft(
+        (
+          await pool.query(
+            "select last_seen_at from extraction_budget_files where project_id='ordering'",
+          )
+        ).rows[0].last_seen_at,
+      )
+      .toEqual(new Date(20000));
+    await projectsRepo.upsertProjectBackendSetting(pool, {
+      projectId,
+      defaultBackendId: "agy",
+      enabled: false,
+    });
+    expect
+      .soft(
+        (
+          await projectsRepo.upsertProjectBackendSetting(pool, {
+            projectId,
+            defaultBackendId: "codex",
+          })
+        ).enabled,
+      )
+      .toBe(false);
+  });
+  it("serializes competing full membership replacements", async () => {
+    const users = await Promise.all(
+      ["locka", "lockb"].map((username) =>
+        usersRepo.createUser(pool, {
+          username,
+          role: "member",
+          passwordHash: hashPassword("test"),
+        }),
+      ),
+    );
+    await Promise.all(users.map((u) => projectsRepo.setProjectMembers(pool, "exclusive", [u.id])));
+    const final = await projectsRepo.listProjectMemberIds(pool, "exclusive");
+    expect(final).toHaveLength(1);
+    expect(users.map((u) => u.id)).toContain(final[0]);
+  });
+  it("breaks audit ties by ID", async () => {
+    const createdAt = new Date();
+    const ids = [];
+    for (let i = 0; i < 12; i++)
+      ids.push(
+        (
+          await auditRepo.recordAuditEvent(pool, {
+            projectId: "ties",
+            createdAt,
+            action: "diagnose",
+            outcome: "completed",
+          })
+        ).id,
+      );
+    expect(
+      (await auditRepo.queryAuditEvents(pool, { projectId: "ties" })).map((e) => e.id),
+    ).toEqual(ids.sort().reverse());
+  });
   it("blocks >= 3 near-duplicate queries within 10 minutes while allowing distinct queries", async () => {
     const user = await usersRepo.createUser(pool, {
       username: "probe-user",

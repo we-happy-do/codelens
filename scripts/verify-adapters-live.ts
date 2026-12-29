@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { verifyAndRenderDiagnosis } from "@/domain/diagnosis";
 import path from "node:path";
 import { TransmissionPolicySchema } from "@/domain/policy";
 import { probeInferenceIsolation } from "@/services/inference/isolation";
@@ -70,6 +72,13 @@ const SYNTHETIC_INPUT: Omit<AdapterDiagnoseInput, "destination"> = {
   ],
 };
 
+export function liveRejection(output: unknown) {
+  return verifyAndRenderDiagnosis(output, {
+    projectId: SYNTHETIC_INPUT.projectId,
+    allowedModuleAliases: SYNTHETIC_INPUT.allowedModuleAliases,
+    issuedEvidenceMap: Object.fromEntries(SYNTHETIC_INPUT.snippets.map((s) => [s.id, s])),
+  }).rejectionReason;
+}
 function loadApprovedBackends(): AdapterBackendConfig[] | null {
   const file = process.env["CODELENS_ADAPTER_CONFIG_PATH"]?.trim();
   if (!file) return null;
@@ -138,7 +147,8 @@ async function verifyAdapters(): Promise<LiveAdapterVerificationRecord[]> {
       ...SYNTHETIC_INPUT,
       destination: backends.find((b) => b.id === probe.backendId)?.defaultDestination ?? "",
     });
-    if (diag.ok) {
+    const rejection = diag.ok ? liveRejection(diag.output) : diag.errorCode;
+    if (diag.ok && !rejection) {
       records.push({
         backendId: probe.backendId,
         binaryPath: probe.binaryPath,
@@ -154,7 +164,7 @@ async function verifyAdapters(): Promise<LiveAdapterVerificationRecord[]> {
         version: probe.version,
         isolationVerified: probe.isolationVerified,
         status: "LIVE_BLOCKED",
-        detail: `${diag.errorCode} (durationMs=${diag.durationMs})`,
+        detail: `${rejection} (durationMs=${diag.durationMs})`,
       });
     }
   }
@@ -179,7 +189,8 @@ async function main(): Promise<void> {
   process.stdout.write(json);
 }
 
-main().catch(() => {
-  process.stderr.write("[verify-adapters-live] verification failed\n");
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  main().catch(() => {
+    process.stderr.write("[verify-adapters-live] verification failed\n");
+    process.exitCode = 1;
+  });

@@ -144,13 +144,6 @@ export function verifySameOrigin(req: Request, allowedOrigins: readonly string[]
     return true;
   }
 
-  const hostHeader = req.headers.get("host");
-  if (hostHeader) {
-    if (parsedOrigin.host === hostHeader) {
-      return true;
-    }
-  }
-
   try {
     const reqUrl = new URL(req.url);
     if (reqUrl.origin === normalizedOrigin) {
@@ -211,7 +204,7 @@ export async function loginWithPassword(
     return { ok: false, status: 401, code: "invalid_credentials" };
   }
 
-  const passwordValid = verifyPassword(password, user.passwordHash);
+  const passwordValid = await verifyPassword(password, user.passwordHash);
   if (!passwordValid) {
     await recordAuditEvent(deps.pool, {
       actorUserId: user.id,

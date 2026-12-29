@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { BackendId } from "../domain/types";
 
 export interface SanitizedAuditEventInput {
@@ -78,7 +78,7 @@ function mapAuditRow(row: AuditEventRow): AuditEventRecord {
 }
 
 export async function recordAuditEvent(
-  pool: Pool,
+  pool: Pool | PoolClient,
   event: SanitizedAuditEventInput,
 ): Promise<AuditEventRecord> {
   const id = crypto.randomUUID();
@@ -194,7 +194,7 @@ export async function queryAuditEvents(
        duration_ms
      FROM audit_events
      ${whereClause}
-     ORDER BY created_at DESC
+     ORDER BY created_at DESC,id DESC
      LIMIT ${limitParam} OFFSET ${offsetParam}`,
     values,
   );

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { detectAbusePatterns, sanitizeQuestion } from "@/domain/sanitization";
+import { detectAbusePatterns, sanitizeQuestion, stripPathTokens } from "@/domain/sanitization";
 import {
   EVIDENCE_IDS,
   type DeployerPolicy,
@@ -27,7 +27,7 @@ const MAX_SINGLE_FILE_BYTES = 512 * 1024;
 const MAX_SINGLE_SNIPPET_BYTES = 1800;
 const MAX_TRAVERSAL_DEPTH = 12;
 const MAX_LISTED_DIRS = 400;
-const DEFAULT_MODULE_ALIAS = "通用业务模块";
+import { DEFAULT_MODULE_ALIAS } from "@/domain/policy";
 
 export interface RetrievalRequest {
   projectId: string;
@@ -85,7 +85,7 @@ const POSITIVE_WIKI_SIGNAL_REGEX =
 const NEGATIVE_SOURCE_SIGNAL_REGEX =
   /(?:autoRecalculate\s*:\s*false|enabled\s*:\s*false|disabled|manual\s+trigger\s+only|skipped\s+when\s+disabled|暂未开启|已关闭|return\s+false\s*;\s*\/\/\s*skip)/i;
 
-const NUMERIC_PARAM_REGEX = /\b([a-zA-Z][a-zA-Z0-9_]{2,24})\s*[:=]\s*(\d+)\b/g;
+const NUMERIC_PARAM_REGEX = /\b([a-zA-Z][a-zA-Z0-9_]{2,24})\s*[:=]\s*(\d+(?:\.\d+)?)\b/g;
 
 function clampPositiveInt(value: number | undefined, fallback: number, hardMax: number): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -212,7 +212,7 @@ function sanitizeLineForExcerpt(line: string): string {
   cleaned = cleaned.replace(/```/g, "'''");
   cleaned = cleaned.replace(/<\/?(?:evidence|system|assistant)>/gi, "[tag]");
 
-  return cleaned;
+  return stripPathTokens(cleaned);
 }
 
 function hasMultiLineAbuse(text: string): boolean {
@@ -311,7 +311,12 @@ function extractNumericParams(text: string): Map<string, Set<string>> {
     const val = match[2] ?? "";
     if (!key || !val) continue;
     const set = map.get(key) ?? new Set<string>();
-    set.add(val);
+    set.add(
+      val
+        .replace(/^0+(?=\d)/, "")
+        .replace(/(\.\d*?)0+$/, "$1")
+        .replace(/\.$/, ""),
+    );
     map.set(key, set);
   }
   return map;
@@ -497,7 +502,10 @@ export function retrieveProjectEvidence(
           rootIndex: page.rootIndex,
           relPath: page.relPath,
           moduleAlias,
-          title: sanitizeLineForExcerpt(page.title) || moduleAlias,
+          title:
+            sanitizeLineForExcerpt(page.title)
+              .slice(0, 200)
+              .replace(/[\uD800-\uDBFF]$/, "") || moduleAlias,
           rawText: combinedText,
           score,
         });
@@ -577,12 +585,13 @@ export function retrieveProjectEvidence(
             maxFileBytes: maxBytes,
             allowedExtensions: allowedSourceExts,
           });
+          totalBytesRead += readRes.bytesRead;
           if (!readRes.ok) {
             continue;
           }
 
           const relPath = fileSegs.join("/");
-          totalBytesRead += readRes.bytesRead;
+
           recordTouched(rootIndex, relPath);
 
           const moduleAlias = resolveModuleAlias(project, relPath);
@@ -685,15 +694,16 @@ export function retrieveProjectEvidence(
       break;
     }
 
-    const remainingBytes = maxSnippetTotalBytes - snippetBytesTotal;
+    const titleBytes = Buffer.byteLength(candidate.title);
+    const remainingBytes = maxSnippetTotalBytes - snippetBytesTotal - titleBytes;
     const perSnippetCap = Math.min(MAX_SINGLE_SNIPPET_BYTES, remainingBytes);
     if (perSnippetCap < 32) {
-      break;
+      continue;
     }
 
     const excerpt = buildSanitizedExcerpt(candidate.rawText, tokens, perSnippetCap);
-    const byteLength = Buffer.byteLength(excerpt, "utf8");
-    if (byteLength === 0 || snippetBytesTotal + byteLength > maxSnippetTotalBytes) {
+    const byteLength = titleBytes + Buffer.byteLength(excerpt, "utf8");
+    if (!excerpt || snippetBytesTotal + byteLength > maxSnippetTotalBytes) {
       continue;
     }
 

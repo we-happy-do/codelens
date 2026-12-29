@@ -60,6 +60,12 @@ export function parseListenTargetFromUrl(raw: string): RetrievalListenTarget {
   return { host: "127.0.0.1", port };
 }
 
+export function fingerprintSalt(env: NodeJS.ProcessEnv) {
+  const value = env["CODELENS_FINGERPRINT_SALT"]?.trim();
+  if (env.NODE_ENV === "production" && Buffer.byteLength(value ?? "") < 32)
+    throw Error("CODELENS_FINGERPRINT_SALT requires 32 bytes");
+  return value || "codelens-fp-v1";
+}
 export function loadWebConfigFromEnv(env: NodeJS.ProcessEnv = process.env): WebConfig {
   const databaseUrl = env["DATABASE_URL"]?.trim();
   if (!databaseUrl) {
@@ -102,10 +108,10 @@ export function loadWebConfigFromEnv(env: NodeJS.ProcessEnv = process.env): WebC
         : env["NODE_ENV"] === "production";
 
   const rawTtl = env["CODELENS_SESSION_TTL_MS"]?.trim();
-  const parsedTtl = rawTtl ? Number(rawTtl) : DEFAULT_SESSION_TTL_MS;
-  const sessionTtlMs =
-    Number.isFinite(parsedTtl) && parsedTtl >= 60_000 ? parsedTtl : DEFAULT_SESSION_TTL_MS;
-
+  const parsedTtl = rawTtl === undefined ? DEFAULT_SESSION_TTL_MS : Number(rawTtl);
+  if (!Number.isSafeInteger(parsedTtl) || parsedTtl < 60000 || parsedTtl > 8.64e15 - Date.now())
+    throw Error("Invalid CODELENS_SESSION_TTL_MS");
+  const sessionTtlMs = parsedTtl;
   const allowedOrigins = (env["CODELENS_ALLOWED_ORIGINS"] ?? "")
     .split(",")
     .map((o) => o.trim())
@@ -120,7 +126,7 @@ export function loadWebConfigFromEnv(env: NodeJS.ProcessEnv = process.env): WebC
     cookieName: "codelens_session",
     cookieSecure,
     sessionTtlMs,
-    fingerprintSalt: env["CODELENS_FINGERPRINT_SALT"]?.trim() || "codelens-fp-v1",
+    fingerprintSalt: fingerprintSalt(env),
     allowedOrigins,
   };
 }

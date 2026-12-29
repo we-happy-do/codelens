@@ -44,11 +44,13 @@ export function createDbPool(
     throw new Error("DATABASE_URL must be a non-empty PostgreSQL connection string");
   }
 
-  return new Pool({
+  const pool = new Pool({
     connectionString: databaseUrl,
     max: resolveDefaultMaxConnections(databaseUrl),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
     ...overrides,
   });
+  pool.on("error", () => console.error("[database] idle connection lost"));
+  return pool;
 }

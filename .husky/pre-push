@@ -14,44 +14,21 @@ collect_range_files() {
     return 0
   fi
 
-  if [ "$remote_oid" != "$ZERO_OID" ] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
-    git diff --name-only "${remote_oid}..${local_oid}"
-    return 0
+  if [ "$remote_oid" != "$ZERO_OID" ]; then
+    git diff --no-renames --name-only "$remote_oid" "$local_oid" --
+    return
   fi
-
-  if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-    git diff --name-only "origin/main...${local_oid}"
-    return 0
-  fi
-
   git ls-tree -r --name-only "$local_oid"
 }
 
-CHANGED_FILES=""
-
-if [ ! -t 0 ]; then
-  while read -r _local_ref local_oid _remote_ref remote_oid; do
-    [ -z "${local_oid:-}" ] && continue
-    range_files="$(collect_range_files "$local_oid" "${remote_oid:-$ZERO_OID}")"
-    if [ -n "$range_files" ]; then
-      CHANGED_FILES="${CHANGED_FILES}
-${range_files}"
-    fi
-  done
-else
-  if git rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
-    CHANGED_FILES="$(git diff --name-only '@{upstream}..HEAD')"
-  elif git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-    CHANGED_FILES="$(git diff --name-only 'origin/main...HEAD')"
-  else
-    CHANGED_FILES="$(git ls-tree -r --name-only HEAD)"
-  fi
-fi
-
-if printf '%s\n' "$CHANGED_FILES" | grep -Eq "$HIGH_RISK_PATTERN"; then
+verify_range() {
+  local_oid="$1"
+  [ "$local_oid" != "$ZERO_OID" ] || return 0
+  range_files="$(collect_range_files "$local_oid" "$2")"
+  printf '%s\n' "$range_files" | grep -Eq "$HIGH_RISK_PATTERN" || return 0
   GIT_DIR="$(git rev-parse --git-dir)"
   STAMP_FILE="$GIT_DIR/verify-pass-tree"
-  CURRENT_TREE="$(git rev-parse 'HEAD^{tree}')"
+  CURRENT_TREE="$(git rev-parse "$local_oid^{tree}")"
 
   if [ ! -f "$STAMP_FILE" ]; then
     echo "[pre-push] High-risk paths changed in pushed range; missing $STAMP_FILE. Run 'npm run verify' on a clean working tree first." >&2
@@ -63,4 +40,11 @@ if printf '%s\n' "$CHANGED_FILES" | grep -Eq "$HIGH_RISK_PATTERN"; then
     echo "[pre-push] Stale verify-pass-tree stamp ($STAMP_TREE != $CURRENT_TREE). Re-run 'npm run verify' on a clean tree." >&2
     exit 1
   fi
+}
+if [ -t 0 ]; then
+ verify_range HEAD "$ZERO_OID"
+else
+ while read -r _local_ref oid _remote_ref remote; do
+   verify_range "$oid" "$remote"
+ done
 fi

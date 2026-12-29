@@ -117,24 +117,24 @@ export function AppShell({
     };
   }, [requireAdmin, router]);
 
+  const [logoutError, setLogoutError] = useState(false);
   async function handleLogout() {
-    if (loggingOut) return;
+    if (loggingOut || !csrfToken) return;
     setLoggingOut(true);
+    setLogoutError(false);
     try {
-      onBeforeLogout?.();
-      if (csrfToken) {
-        await apiFetchJson("/api/auth/logout", {
-          method: "POST",
-          csrfToken,
-        });
-      }
-    } finally {
-      setUser(null);
-      setCsrfToken("");
-      router.replace("/login");
+      const res = await apiFetchJson("/api/auth/logout", { method: "POST", csrfToken });
+      if (!res.ok && res.status !== 401) throw Error();
+    } catch {
+      setLogoutError(true);
+      setLoggingOut(false);
+      return;
     }
+    onBeforeLogout?.();
+    setUser(null);
+    setCsrfToken("");
+    router.replace("/login");
   }
-
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === "admin");
 
   return (
@@ -173,7 +173,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => void handleLogout()}
-              disabled={loggingOut || authState === "unauth"}
+              disabled={!csrfToken || loggingOut || authState === "unauth"}
               aria-label="退出登录"
               title="退出登录"
               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--cl-border-strong)] bg-[var(--cl-surface)] text-[var(--cl-muted)] transition-colors hover:border-[var(--cl-danger)] hover:bg-[var(--cl-danger-bg)] hover:text-[var(--cl-danger)] disabled:opacity-50"
@@ -182,6 +182,7 @@ export function AppShell({
             </button>
           </div>
         </header>
+        {logoutError && <p role="alert">退出失败，请重试。</p>}
 
         {/* Body: compact 72px left rail + main workspace */}
         <div className="flex min-w-0 flex-1">

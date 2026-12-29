@@ -8,6 +8,10 @@ import {
   type RootFsProbe,
 } from "./types";
 
+export const DEFAULT_MODULE_ALIAS = "通用业务模块";
+export function publicModuleAliases(modules: readonly { alias: string }[]) {
+  return [...new Set([...modules.map((m) => m.alias), DEFAULT_MODULE_ALIAS])];
+}
 const DEFAULT_ALLOWED_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".md"] as const;
 
 const SYSTEM_FORBIDDEN_SUBTREES = [
@@ -316,6 +320,8 @@ export function validateDeployerPolicy(
       errors,
     );
 
+    if (publicModuleAliases(project.moduleAliases).length > 64)
+      errors.push("Too many public module aliases");
     for (const mod of project.moduleAliases) {
       for (const prefix of mod.pathPrefixes) {
         if (

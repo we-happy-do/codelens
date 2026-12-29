@@ -89,7 +89,7 @@ export function AdminProjectsPanel({
     payload: {
       selectedBackendId?: BackendId;
       enabled?: boolean;
-      memberUserIds?: string[];
+      membership?: { userId: string; grant: boolean };
     },
   ) {
     setSavingId(projectId);
@@ -119,10 +119,7 @@ export function AdminProjectsPanel({
   }
 
   function handleToggleMember(project: AdminProjectItem, userId: string, checked: boolean) {
-    const nextIds = checked
-      ? Array.from(new Set([...project.memberUserIds, userId]))
-      : project.memberUserIds.filter((id) => id !== userId);
-    void patchProject(project.id, { memberUserIds: nextIds });
+    void patchProject(project.id, { membership: { userId, grant: checked } });
   }
 
   const assignableMembers = members.filter((m) => m.role === "member");
@@ -274,6 +271,11 @@ export function AdminProjectsPanel({
                       }
                       className="w-full rounded-md border border-[var(--cl-border-strong)] bg-[var(--cl-surface)] px-3 py-2 text-sm text-[var(--cl-ink)] disabled:bg-[var(--cl-surface-subtle)]"
                     >
+                      {!project.allowedBackendIds.includes(project.selectedBackendId) && (
+                        <option value={project.selectedBackendId} disabled>
+                          原后端已失效，请重新选择
+                        </option>
+                      )}
                       {project.allowedBackendIds.map((backendId) => (
                         <option key={backendId} value={backendId}>
                           {BACKEND_DISPLAY_LABELS[backendId]}（{backendId}）

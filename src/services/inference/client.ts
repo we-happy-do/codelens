@@ -36,7 +36,12 @@ export class InferenceClient {
     this.timeoutMs = opts.timeoutMs ?? 60_000;
   }
 
-  private requestJson<T>(method: "GET" | "POST", reqPath: string, body?: unknown): Promise<T> {
+  private requestJson<T>(
+    method: "GET" | "POST",
+    reqPath: string,
+    body?: unknown,
+    timeout = this.timeoutMs,
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const payload = body !== undefined ? JSON.stringify(body) : undefined;
       const headers: Record<string, string | number> = {
@@ -55,7 +60,7 @@ export class InferenceClient {
               path: reqPath,
               method,
               headers,
-              timeout: this.timeoutMs,
+              timeout,
             }
           : {
               host: this.target.host,
@@ -63,11 +68,16 @@ export class InferenceClient {
               path: reqPath,
               method,
               headers,
-              timeout: this.timeoutMs,
+              timeout,
             };
 
       const req = http.request(reqOpts, (res) => {
         const chunks: Buffer[] = [];
+        const interrupted = () => reject(new InferenceClientError(503, "connection_error"));
+        res.once("error", interrupted);
+        res.once("close", () => {
+          if (!res.complete) interrupted();
+        });
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           const statusCode = res.statusCode ?? 500;
@@ -121,7 +131,14 @@ export class InferenceClient {
   }
 
   diagnose(req: InferenceDiagnoseRequest): Promise<AdapterDiagnoseResult> {
-    return this.requestJson<AdapterDiagnoseResult>("POST", "/diagnose", req);
+    return this.requestJson<AdapterDiagnoseResult>(
+      "POST",
+      "/diagnose",
+      req,
+      req.timeoutMs && Number.isInteger(req.timeoutMs) && req.timeoutMs > 0
+        ? Math.min(req.timeoutMs, 300_000) + 15_000
+        : this.timeoutMs,
+    );
   }
 }
 

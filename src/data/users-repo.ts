@@ -108,6 +108,7 @@ export async function listUsers(pool: Pool): Promise<PublicUserRecord[]> {
   return result.rows.map(mapPublicUserRow);
 }
 
+export class LastAdminError extends Error {}
 export async function updateUserStatusAndRole(
   pool: Pool,
   id: string,
@@ -132,15 +133,32 @@ export async function updateUserStatusAndRole(
   sets.push("updated_at = NOW()");
   values.push(id);
 
-  const result = await pool.query<UserRow>(
-    `UPDATE users
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(4001)");
+    if (updates.role === "member" || updates.status === "disabled") {
+      const admins = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE role='admin' AND status='active'",
+      );
+      if (admins.rows.length === 1 && admins.rows[0]?.id === id) throw new LastAdminError();
+    }
+    const result = await client.query<UserRow>(
+      `UPDATE users
      SET ${sets.join(", ")}
      WHERE id = $${values.length}
      RETURNING id, username, password_hash, role, status, created_at, updated_at`,
-    values,
-  );
-  const row = result.rows[0];
-  return row ? mapUserRow(row) : null;
+      values,
+    );
+    await client.query("COMMIT");
+    const row = result.rows[0];
+    return row ? mapUserRow(row) : null;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 export async function countAdmins(pool: Pool): Promise<number> {

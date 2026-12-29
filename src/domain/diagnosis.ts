@@ -194,7 +194,11 @@ export function verifyAndRenderDiagnosis(
     verifiedItems.some((item) => item.hasConflictHint === true);
 
   const baseSummary = `${matchedAllowedAlias}${categoryPhrase}，依据为${evidenceSummary}，建议${actionPhrase}`;
-  const uncertaintyNotice = hasConflict ? UNCERTAINTY_CONFLICT_NOTICE : null;
+  const uncertaintyNotice = hasConflict
+    ? evidenceKinds.length === 2
+      ? UNCERTAINTY_CONFLICT_NOTICE
+      : "现有线索存在冲突，当前结论存在不确定性，建议人工复核"
+    : null;
   const summary = uncertaintyNotice ? `${baseSummary}；${uncertaintyNotice}` : baseSummary;
 
   const report: SafeDiagnosisReport = {

@@ -17,8 +17,6 @@ export interface EvaluatePrDocsResult {
 }
 
 const EPHEMERAL_DOC_PREFIXES = ["docs/superpowers/", "docs/research/"];
-const CODE_PATH_PREFIXES = ["src/", "scripts/", "migrations/", "tests/", "config/"];
-
 function toPosix(p: string): string {
   return p.split(path.sep).join("/");
 }
@@ -55,15 +53,7 @@ function hasDraftRfcStatus(absPath: string): boolean {
 }
 
 function isCodeFile(relPath: string): boolean {
-  if (CODE_PATH_PREFIXES.some((prefix) => relPath.startsWith(prefix))) {
-    return true;
-  }
-  return (
-    relPath === "package.json" ||
-    relPath === "package-lock.json" ||
-    relPath === "tsconfig.json" ||
-    relPath === "next.config.ts"
-  );
+  return !/^(?:docs\/.+|README|AGENTS|DESIGN)\.md$/.test(relPath);
 }
 
 export function evaluatePrDocs(options: EvaluatePrDocsOptions): EvaluatePrDocsResult {
@@ -89,12 +79,6 @@ export function evaluatePrDocs(options: EvaluatePrDocsOptions): EvaluatePrDocsRe
   }
 
   const changedFiles = (options.changedFiles ?? []).map(toPosix);
-  for (const rel of changedFiles) {
-    if (EPHEMERAL_DOC_PREFIXES.some((prefix) => rel.startsWith(prefix))) {
-      ephemeralFiles.add(rel);
-    }
-  }
-
   if (ephemeralFiles.size > 0) {
     if (!allowDraftRfc) {
       for (const rel of Array.from(ephemeralFiles).sort()) {
@@ -127,33 +111,15 @@ export function evaluatePrDocs(options: EvaluatePrDocsOptions): EvaluatePrDocsRe
 }
 
 function collectGitChangedFiles(repoRoot: string, baseRef?: string): string[] {
-  if (baseRef) {
-    const diff = spawnSync("git", ["diff", "--name-only", `${baseRef}...HEAD`], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      shell: false,
-    });
-    if (diff.status === 0) {
-      return diff.stdout
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-    }
-  }
-
-  const status = spawnSync("git", ["status", "--porcelain"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    shell: false,
-  });
-  if (status.status !== 0) {
-    return [];
-  }
-  return status.stdout
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line.length > 3)
-    .map((line) => line.slice(3).trim());
+  const args = baseRef
+    ? ["diff", "--no-renames", "--name-only", "-z", "--end-of-options", baseRef + "...HEAD", "--"]
+    : ["status", "--porcelain", "--no-renames", "-z", "-uall"];
+  const result = spawnSync("git", args, { cwd: repoRoot, encoding: "utf8" });
+  if (result.status !== 0) throw Error("Cannot determine changed paths");
+  return result.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((s) => (baseRef ? s : s.slice(3)));
 }
 
 function main(): void {
@@ -163,6 +129,7 @@ function main(): void {
   const baseIdx = argv.indexOf("--base");
   const baseRef = baseIdx !== -1 ? argv[baseIdx + 1] : undefined;
 
+  if (baseIdx !== -1 && !baseRef) throw Error("Missing base");
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const changedFiles = wikiOnly ? [] : collectGitChangedFiles(repoRoot, baseRef);
   const result = evaluatePrDocs({

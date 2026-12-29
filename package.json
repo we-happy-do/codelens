@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "prestart:web": "tsx scripts/web-preflight.ts",
     "start:web": "next start",
     "start:retrieval": "tsx scripts/retrieval-server.ts",
     "start:inference": "tsx scripts/inference-server.ts",
@@ -19,6 +20,7 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "audit:prune": "tsx scripts/prune-audit.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "admin:bootstrap": "tsx scripts/bootstrap-admin.ts",
     "probe": "tsx scripts/startup-probe.ts",

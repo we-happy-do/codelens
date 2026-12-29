@@ -5,7 +5,7 @@ import type { Pool } from "pg";
 import { createDbPool } from "@/data/pool";
 import { createInferenceClient } from "@/services/inference/client";
 import { createRetrievalClient } from "@/services/retrieval/client";
-import { parseListenTargetFromUrl } from "@/services/web/config";
+import { fingerprintSalt, parseListenTargetFromUrl } from "@/services/web/config";
 
 export interface StartupProbeOptions {
   databaseUrl?: string;
@@ -37,25 +37,25 @@ export async function runStartupProbe(opts: StartupProbeOptions = {}): Promise<S
   const env = opts.env ?? process.env;
   const databaseUrl = opts.databaseUrl ?? env["DATABASE_URL"]?.trim() ?? "";
   const retrievalUrl =
-    opts.retrievalUrl ??
-    env["CODELENS_RETRIEVAL_SOCKET"]?.trim() ??
-    env["CODELENS_RETRIEVAL_URL"]?.trim() ??
+    opts.retrievalUrl ||
+    env["CODELENS_RETRIEVAL_SOCKET"]?.trim() ||
+    env["CODELENS_RETRIEVAL_URL"]?.trim() ||
     "http://127.0.0.1:4101";
   const inferenceUrl =
-    opts.inferenceUrl ??
-    env["CODELENS_INFERENCE_SOCKET"]?.trim() ??
-    env["CODELENS_INFERENCE_URL"]?.trim() ??
+    opts.inferenceUrl ||
+    env["CODELENS_INFERENCE_SOCKET"]?.trim() ||
+    env["CODELENS_INFERENCE_URL"]?.trim() ||
     "http://127.0.0.1:4102";
   const retrievalAuthToken =
-    opts.retrievalAuthToken ??
-    env["CODELENS_INTERNAL_AUTH_TOKEN"]?.trim() ??
-    env["CODELENS_INTERNAL_TOKEN"]?.trim() ??
+    opts.retrievalAuthToken ||
+    env["CODELENS_INTERNAL_AUTH_TOKEN"]?.trim() ||
+    env["CODELENS_INTERNAL_TOKEN"]?.trim() ||
     "";
   const inferenceAuthToken =
-    opts.inferenceAuthToken ??
-    env["CODELENS_INFERENCE_AUTH_TOKEN"]?.trim() ??
-    env["CODELENS_INTERNAL_AUTH_TOKEN"]?.trim() ??
-    env["CODELENS_INTERNAL_TOKEN"]?.trim() ??
+    opts.inferenceAuthToken ||
+    env["CODELENS_INFERENCE_AUTH_TOKEN"]?.trim() ||
+    env["CODELENS_INTERNAL_AUTH_TOKEN"]?.trim() ||
+    env["CODELENS_INTERNAL_TOKEN"]?.trim() ||
     "";
 
   // 1. DB check
@@ -144,6 +144,11 @@ export async function runStartupProbe(opts: StartupProbeOptions = {}): Promise<S
 
   // 4. Web process separation check
   const separationIssues: string[] = [];
+  try {
+    fingerprintSalt({ ...env, NODE_ENV: env.NODE_ENV ?? "production" });
+  } catch {
+    separationIssues.push("Invalid fingerprint salt");
+  }
   if (env["CODELENS_POLICY_PATH"]?.trim()) {
     separationIssues.push("CODELENS_POLICY_PATH must not be set in Web process");
   }
@@ -159,7 +164,15 @@ export async function runStartupProbe(opts: StartupProbeOptions = {}): Promise<S
       separationIssues.push("forbidden root directly readable by Web process");
       break;
     } catch {
-      // Expected when Web runs under a separate UID/mount namespace
+      try {
+        if (fs.statSync(forbiddenPath).isDirectory()) {
+          fs.accessSync(forbiddenPath, fs.constants.X_OK);
+          separationIssues.push("forbidden root traversable by Web process");
+          break;
+        }
+      } catch {
+        continue;
+      }
     }
   }
   const separationCheck: ProbeCheckItem =

@@ -271,7 +271,7 @@ export function DiagnoseWorkbench({
               <span aria-hidden="true">·</span>
               <span>
                 {selectedProject.allowSnippetTransmission
-                  ? "已获部署策略批准向指定后端传输脱敏摘要"
+                  ? "项目已开启外发，仍需核验后端和目的地授权"
                   : "部署策略默认拒绝外发脱敏摘要"}
               </span>
             </div>
@@ -441,10 +441,15 @@ export function DiagnoseWorkbench({
                 >
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">存在规则与实现冲突</div>
+                    <div className="font-semibold">
+                      {result.evidenceKinds?.includes("wiki") &&
+                      result.evidenceKinds.includes("source")
+                        ? "存在规则与实现冲突"
+                        : "现有线索存在冲突"}
+                    </div>
                     <p className="mt-0.5 m-0 text-xs leading-5">
                       {result.uncertaintyNotice ??
-                        "规则文档与实现线索存在冲突，当前结论存在不确定性，建议优先人工复核"}
+                        "现有线索存在冲突，当前结论存在不确定性，建议优先人工复核"}
                     </p>
                   </div>
                 </div>

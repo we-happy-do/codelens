@@ -20,7 +20,24 @@ export async function POST(req: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await req.json();
+    const reader = req.body?.getReader();
+    if (!reader) throw Error();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 16384) {
+        void reader.cancel().catch(() => undefined);
+        return jsonResponse(
+          { status: "insufficient_evidence", error: "payload_too_large" },
+          { status: 413 },
+        );
+      }
+      chunks.push(value);
+    }
+    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     return jsonResponse(
       { status: "insufficient_evidence", error: "invalid_json", summary: "请求体格式无效。" },

@@ -9,7 +9,9 @@ import {
   getProjectSettings,
   listProjectMemberIds,
   listUserAuthorizedProjectIds,
-  setProjectMembers,
+  withProjectLock,
+  replaceMembers,
+  updateMembership,
   upsertProjectBackendSetting,
 } from "@/data/projects-repo";
 import {
@@ -17,6 +19,7 @@ import {
   findUserById,
   findUserByUsername,
   listUsers,
+  LastAdminError,
   updateUserStatusAndRole,
   type PublicUserRecord,
 } from "@/data/users-repo";
@@ -50,6 +53,10 @@ const UpdateProjectSchema = z
   .object({
     selectedBackendId: z.enum(BACKEND_IDS).optional(),
     enabled: z.boolean().optional(),
+    membership: z
+      .object({ userId: z.string().min(1).max(64), grant: z.boolean() })
+      .strict()
+      .optional(),
     memberUserIds: z.array(z.string().min(1).max(64)).max(500).optional(),
   })
   .strict()
@@ -57,9 +64,11 @@ const UpdateProjectSchema = z
     (data) =>
       data.selectedBackendId !== undefined ||
       data.enabled !== undefined ||
-      data.memberUserIds !== undefined,
+      data.memberUserIds !== undefined ||
+      data.membership !== undefined,
     { message: "At least one field must be provided" },
-  );
+  )
+  .refine((d) => !(d.membership && d.memberUserIds));
 
 export interface UserProjectSummary {
   id: string;
@@ -112,11 +121,7 @@ export async function listAuthorizedProjectsForActor(
     if (!enabled && actor.user.role !== "admin") {
       continue;
     }
-    const selectedBackendId =
-      settings?.defaultBackendId && project.allowedBackendIds.includes(settings.defaultBackendId)
-        ? settings.defaultBackendId
-        : project.allowedBackendIds[0]!;
-
+    const selectedBackendId = settings?.defaultBackendId ?? project.allowedBackendIds[0]!;
     results.push({
       id: project.id,
       displayName: project.displayName,
@@ -243,7 +248,19 @@ export async function updateAdminMember(
     };
   }
 
-  const updated = await updateUserStatusAndRole(deps.pool, targetUserId, parsed.data);
+  let updated;
+  try {
+    updated = await updateUserStatusAndRole(deps.pool, targetUserId, parsed.data);
+  } catch (e) {
+    if (e instanceof LastAdminError)
+      return {
+        ok: false,
+        status: 400,
+        code: "last_admin",
+        message: "至少需要保留一名在职管理员。",
+      };
+    throw e;
+  }
   if (!updated) {
     return {
       ok: false,
@@ -284,11 +301,7 @@ export async function listAdminProjects(deps: WebDeps): Promise<AdminProjectSumm
       listProjectMemberIds(deps.pool, project.id),
     ]);
 
-    const selectedBackendId =
-      settings?.defaultBackendId && project.allowedBackendIds.includes(settings.defaultBackendId)
-        ? settings.defaultBackendId
-        : project.allowedBackendIds[0]!;
-
+    const selectedBackendId = settings?.defaultBackendId ?? project.allowedBackendIds[0]!;
     projects.push({
       id: project.id,
       displayName: project.displayName,
@@ -343,13 +356,8 @@ export async function updateAdminProject(
     };
   }
 
-  const currentSettings = await getProjectSettings(deps.pool, projectId);
-  const nextBackendId =
-    parsed.data.selectedBackendId ??
-    currentSettings?.defaultBackendId ??
-    project.allowedBackendIds[0]!;
-
-  if (!project.allowedBackendIds.includes(nextBackendId)) {
+  const patch = parsed.data;
+  if (patch.selectedBackendId && !project.allowedBackendIds.includes(patch.selectedBackendId)) {
     return {
       ok: false,
       status: 400,
@@ -357,57 +365,58 @@ export async function updateAdminProject(
       message: "所选模型后端不在部署策略允许的后端白名单内。",
     };
   }
-
-  const nextEnabled = parsed.data.enabled ?? currentSettings?.enabled ?? true;
-  if (parsed.data.selectedBackendId !== undefined || parsed.data.enabled !== undefined) {
-    await upsertProjectBackendSetting(deps.pool, {
+  try {
+    return await withProjectLock(
+      deps.pool,
       projectId,
-      defaultBackendId: nextBackendId,
-      enabled: nextEnabled,
-    });
-  }
-
-  if (parsed.data.memberUserIds !== undefined) {
-    try {
-      await setProjectMembers(deps.pool, projectId, parsed.data.memberUserIds);
-    } catch (err) {
-      if (isPgErrorCode(err, "23503")) {
+      async (client): Promise<ServiceResult<AdminProjectSummary>> => {
+        const current = await getProjectSettings(client, projectId);
+        const nextBackendId =
+          patch.selectedBackendId ?? current?.defaultBackendId ?? project.allowedBackendIds[0]!;
+        const nextEnabled = patch.enabled ?? current?.enabled ?? true;
+        if (patch.selectedBackendId || patch.enabled !== undefined)
+          await upsertProjectBackendSetting(client, {
+            projectId,
+            defaultBackendId: nextBackendId,
+            enabled: nextEnabled,
+          });
+        if (patch.memberUserIds) await replaceMembers(client, projectId, patch.memberUserIds);
+        if (patch.membership) await updateMembership(client, projectId, patch.membership);
+        const memberUserIds = await listProjectMemberIds(client, projectId);
+        await recordAuditEvent(client, {
+          actorUserId: actor.user.id,
+          projectId,
+          backendId: nextBackendId,
+          action: "admin.project.update",
+          outcome: "ok",
+        });
         return {
-          ok: false,
-          status: 400,
-          code: "invalid_member_id",
-          message: "包含不存在的成员 ID，请核对后重试。",
+          ok: true,
+          status: 200,
+          data: {
+            id: project.id,
+            displayName: project.displayName,
+            selectedBackendId: nextBackendId,
+            allowedBackendIds: [...project.allowedBackendIds],
+            allowedDestinations: project.allowedDestinations.map((d) => ({ ...d })),
+            allowSnippetTransmission: project.allowSnippetTransmission,
+            publicModules: [...project.publicModules],
+            enabled: nextEnabled,
+            memberUserIds,
+          },
         };
-      }
-      throw err;
-    }
+      },
+    );
+  } catch (err) {
+    if (isPgErrorCode(err, "23503"))
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid_member_id",
+        message: "包含不存在的成员 ID，请核对后重试。",
+      };
+    throw err;
   }
-
-  const memberUserIds = await listProjectMemberIds(deps.pool, projectId);
-
-  await recordAuditEvent(deps.pool, {
-    actorUserId: actor.user.id,
-    projectId,
-    backendId: nextBackendId,
-    action: "admin.project.update",
-    outcome: "ok",
-  });
-
-  return {
-    ok: true,
-    status: 200,
-    data: {
-      id: project.id,
-      displayName: project.displayName,
-      selectedBackendId: nextBackendId,
-      allowedBackendIds: [...project.allowedBackendIds],
-      allowedDestinations: project.allowedDestinations.map((d) => ({ ...d })),
-      allowSnippetTransmission: project.allowSnippetTransmission,
-      publicModules: [...project.publicModules],
-      enabled: nextEnabled,
-      memberUserIds,
-    },
-  };
 }
 
 export async function listAdminBackends(deps: WebDeps): Promise<AdminBackendSummary[]> {

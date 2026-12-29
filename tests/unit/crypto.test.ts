@@ -10,27 +10,27 @@ import {
 
 describe("crypto helpers", () => {
   describe("hashPassword & verifyPassword", () => {
-    it("hashes passwords with scrypt using a random per-call salt and verifies correctly", () => {
+    it("hashes passwords with scrypt using a random per-call salt and verifies correctly", async () => {
       const hash1 = hashPassword("correct-horse-battery-staple");
       const hash2 = hashPassword("correct-horse-battery-staple");
 
       expect(hash1).not.toBe(hash2);
       expect(hash1.startsWith("scrypt$")).toBe(true);
-      expect(verifyPassword("correct-horse-battery-staple", hash1)).toBe(true);
-      expect(verifyPassword("correct-horse-battery-staple", hash2)).toBe(true);
+      expect(await verifyPassword("correct-horse-battery-staple", hash1)).toBe(true);
+      expect(await verifyPassword("correct-horse-battery-staple", hash2)).toBe(true);
     });
 
-    it("rejects wrong passwords and malformed stored hashes without throwing", () => {
+    it("rejects wrong passwords and malformed stored hashes without throwing", async () => {
       const hash = hashPassword("strong-password-123!");
 
-      expect(verifyPassword("wrong-password", hash)).toBe(false);
-      expect(verifyPassword("", hash)).toBe(false);
-      expect(verifyPassword("strong-password-123!", "")).toBe(false);
-      expect(verifyPassword("strong-password-123!", "not-a-valid-hash")).toBe(false);
-      expect(verifyPassword("strong-password-123!", "bcrypt$10$abc$def")).toBe(false);
-      expect(verifyPassword("strong-password-123!", "scrypt$16384$8$1$zz$aa")).toBe(false);
-      expect(verifyPassword("strong-password-123!", "scrypt$0$8$1$aabb$ccdd")).toBe(false);
-      expect(verifyPassword("strong-password-123!", "scrypt$16384$8$1$aabb$")).toBe(false);
+      expect(await verifyPassword("wrong-password", hash)).toBe(false);
+      expect(await verifyPassword("", hash)).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "")).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "not-a-valid-hash")).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "bcrypt$10$abc$def")).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "scrypt$16384$8$1$zz$aa")).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "scrypt$0$8$1$aabb$ccdd")).toBe(false);
+      expect(await verifyPassword("strong-password-123!", "scrypt$16384$8$1$aabb$")).toBe(false);
     });
 
     it("throws when hashing an empty password", () => {
@@ -93,4 +93,15 @@ describe("crypto helpers", () => {
       expect(timingSafeEqualHex("abc", "abc")).toBe(false);
     });
   });
+});
+it("does not block the event loop during verification", async () => {
+  const hash = hashPassword("synthetic-password");
+  let yielded = false;
+  queueMicrotask(() => {
+    yielded = true;
+  });
+  const verified = verifyPassword("synthetic-password", hash);
+  expect(verified).toBeInstanceOf(Promise);
+  expect(await verified).toBe(true);
+  expect(yielded).toBe(true);
 });

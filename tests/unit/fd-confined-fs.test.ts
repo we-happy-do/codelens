@@ -165,14 +165,14 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "symlink_blocked" });
+    ).toEqual({ ok: false, reason: "symlink_blocked", bytesRead: 0 });
 
     expect(
       readConfinedTextFile(root, ["src", "docs-link", "wiki", "arch.md"], {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "symlink_blocked" });
+    ).toEqual({ ok: false, reason: "symlink_blocked", bytesRead: 0 });
 
     // Hardlink traps rejected (nlink > 1)
     expect(
@@ -180,14 +180,14 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "hardlink_blocked" });
+    ).toEqual({ ok: false, reason: "hardlink_blocked", bytesRead: 0 });
 
     expect(
       readConfinedTextFile(root, ["src", "hardlink-in.ts"], {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "hardlink_blocked" });
+    ).toEqual({ ok: false, reason: "hardlink_blocked", bytesRead: 0 });
 
     // Named pipe FIFO rejected immediately without hanging
     const fifoStart = Date.now();
@@ -196,7 +196,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
       allowedExtensions: ALLOWED_EXTS,
     });
     const fifoElapsed = Date.now() - fifoStart;
-    expect(fifoRes).toEqual({ ok: false, reason: "special_file_blocked" });
+    expect(fifoRes).toEqual({ ok: false, reason: "special_file_blocked", bytesRead: 0 });
     expect(fifoElapsed).toBeLessThan(1000);
 
     // Binary file with NUL bytes rejected
@@ -205,7 +205,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "binary_file_blocked" });
+    ).toEqual({ ok: false, reason: "binary_file_blocked", bytesRead: 8 });
 
     // Oversized file rejected
     expect(
@@ -213,7 +213,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "file_too_large" });
+    ).toEqual({ ok: false, reason: "file_too_large", bytesRead: 0 });
 
     // Forbidden directories & files rejected BEFORE opening
     const forbiddenPaths: string[][] = [
@@ -241,7 +241,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
           maxFileBytes: 1024,
           allowedExtensions: ALLOWED_EXTS,
         }),
-      ).toEqual({ ok: false, reason: "forbidden_name" });
+      ).toEqual({ ok: false, reason: "forbidden_name", bytesRead: 0 });
     }
 
     // Disallowed extension rejected
@@ -250,7 +250,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "disallowed_extension" });
+    ).toEqual({ ok: false, reason: "disallowed_extension", bytesRead: 0 });
 
     // Encoded traversal & invalid segments rejected
     for (const badSegs of [
@@ -266,7 +266,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
           maxFileBytes: 1024,
           allowedExtensions: ALLOWED_EXTS,
         }),
-      ).toEqual({ ok: false, reason: "invalid_segment" });
+      ).toEqual({ ok: false, reason: "invalid_segment", bytesRead: 0 });
     }
 
     // listConfinedEntries excludes forbidden dirs, secret files, symlinks, and FIFOs
@@ -340,7 +340,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
       maxFileBytes: 1024,
       allowedExtensions: ALLOWED_EXTS,
     });
-    expect(afterSwap).toEqual({ ok: false, reason: "symlink_blocked" });
+    expect(afterSwap).toEqual({ ok: false, reason: "symlink_blocked", bytesRead: 0 });
 
     // Audit hook proves zero unauthorized files were opened
     expect(events.filter((e) => e.outcome === "allowed")).toHaveLength(0);
@@ -377,7 +377,7 @@ describe("Linux FD-pinned confined filesystem reader", () => {
         maxFileBytes: 1024,
         allowedExtensions: ALLOWED_EXTS,
       }),
-    ).toEqual({ ok: false, reason: "root_closed" });
+    ).toEqual({ ok: false, reason: "root_closed", bytesRead: 0 });
 
     expect(() => listConfinedEntries(root, [])).toThrow();
   });

@@ -122,6 +122,10 @@ function httpGetStatus(
   return new Promise((resolve, reject) => {
     const req = http.get(url, { headers, timeout: 2_000 }, (res) => {
       const chunks: Buffer[] = [];
+      res.once("error", reject);
+      res.once("close", () => {
+        if (!res.complete) reject(new Error("incomplete response"));
+      });
       res.on("data", (c: Buffer) => chunks.push(c));
       res.on("end", () => {
         resolve({
@@ -260,6 +264,8 @@ export async function startIsolatedStack(opts: StartStackOptions): Promise<Runni
     ...baseEnv,
     NODE_ENV: webMode === "next-dev" ? "development" : "production",
     DATABASE_URL: opts.databaseUrl,
+    CODELENS_FINGERPRINT_SALT: generateOpaqueToken(32),
+    CODELENS_ALLOWED_ORIGINS: "http://127.0.0.1:" + webPort,
     CODELENS_RETRIEVAL_URL: retrievalUrl,
     CODELENS_INFERENCE_URL: inferenceUrl,
     CODELENS_INTERNAL_AUTH_TOKEN: retrievalAuthToken,

@@ -13,15 +13,9 @@ export class OutboundNetworkBlockedError extends Error {
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 function isLoopbackHost(host: string | undefined | null): boolean {
-  if (!host || host.trim().length === 0) {
-    return true;
-  }
+  if (host === undefined) return true;
+  if (typeof host !== "string") return false;
   return LOOPBACK_HOSTS.has(host.trim().toLowerCase());
-}
-
-function stripPortFromHost(rawHost: string | undefined): string | undefined {
-  if (!rawHost) return undefined;
-  return rawHost.includes(":") && !rawHost.startsWith("[") ? rawHost.split(":")[0] : rawHost;
 }
 
 function extractUrlString(input: string | URL | Request): string {
@@ -43,8 +37,7 @@ function checkHttpOptionsObject(opts: {
     return;
   }
   const rawHost = opts.hostname ?? opts.host;
-  const hostOnly = stripPortFromHost(rawHost);
-  if (!isLoopbackHost(hostOnly)) {
+  if (!isLoopbackHost(rawHost)) {
     throw new OutboundNetworkBlockedError(String(rawHost));
   }
 }
@@ -105,8 +98,8 @@ function assertAllowedNetArgs(args: readonly unknown[]): void {
       return;
     }
     const rawHost = opts.hostname ?? opts.host;
-    if (rawHost && !isLoopbackHost(stripPortFromHost(rawHost))) {
-      throw new OutboundNetworkBlockedError(rawHost);
+    if (!isLoopbackHost(rawHost) || !isLoopbackHost(opts.host)) {
+      throw new OutboundNetworkBlockedError(String(rawHost));
     }
     if (opts.servername && !isLoopbackHost(opts.servername)) {
       throw new OutboundNetworkBlockedError(opts.servername);

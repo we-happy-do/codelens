@@ -6,11 +6,12 @@ const UNICODE_SLASH_OR_DOT_REGEX = /[\uFF0F\u2215\u2044\uFF3C\uFF0E\u2024\uFE52]
 
 const PATH_LIKE_PATTERNS: readonly RegExp[] = [
   /(?:https?|file|ftp|ssh):\/\/[^\s"'`<>]+/gi,
-  /[^\s"'`<>]*%[0-9a-f]{2}[^\s"'`<>]*/gi,
+  /[^\s，。！？；、"'`<>]*%(?:25)*(?:2f|5c|2e|3a|ef%bc|e2%80|e2%88|e2%81)[^\s，。！？；、"'`<>]*/gi,
   /[^\s"'`<>]*[\uFF0F\u2215\u2044\uFF3C\uFF0E\u2024\uFE52][^\s"'`<>]*/g,
   /(?<![a-zA-Z0-9._:-])(?:\/[a-zA-Z0-9._-]+){2,}(?::\d+(?::\d+)?)?/g,
   /(?<![a-zA-Z0-9._-])(?:\.{1,2}\/)+[a-zA-Z0-9._/-]+/g,
   /(?<![a-zA-Z0-9._-])[a-zA-Z]:\\[^\s"'`<>]+/g,
+  /[\w\u3400-\u9fff.-]+(?:[\\/][\w\u3400-\u9fff.-]+)+\.[a-z0-9]{1,16}\b(?::\d+(?::\d+)?)?/gi,
   /\b(?:src|lib|app|docs|config|tests|scripts|packages)\/[a-zA-Z0-9._/-]+(?::\d+(?::\d+)?)?/g,
   /\b[a-zA-Z0-9._-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|rb|php|sql|json|env|pem|key|md):\d+(?::\d+)?\b/g,
 ];
@@ -67,7 +68,7 @@ const LEAK_DETECTORS: ReadonlyArray<{ label: string; regex: RegExp }> = [
   {
     label: "relative_source_path",
     regex:
-      /\b(?:src|lib|app|docs|config|tests|scripts|packages)\/[a-zA-Z0-9._/-]+\.[a-z0-9]{1,8}(?::\d+(?::\d+)?)?\b/,
+      /[\w\u3400-\u9fff.-]+(?:[\\/][\w\u3400-\u9fff.-]+)+\.[a-z0-9]{1,16}\b(?::\d+(?::\d+)?)?/i,
   },
   {
     label: "file_line_reference",
@@ -164,28 +165,17 @@ export function detectAbusePatterns(raw: string): { blocked: boolean; reason: Ab
   return { blocked: false, reason: null };
 }
 
+export function stripPathTokens(text: string) {
+  for (const pattern of PATH_LIKE_PATTERNS) text = text.replace(pattern, " ");
+  return text;
+}
 export function sanitizeQuestion(raw: string): {
   normalized: string;
   tokens: string[];
   hadPathLikeTokens: boolean;
 } {
-  let working = raw;
-  let hadPathLikeTokens = false;
-
-  if (UNICODE_SLASH_OR_DOT_REGEX.test(working)) {
-    hadPathLikeTokens = true;
-  }
-  UNICODE_SLASH_OR_DOT_REGEX.lastIndex = 0;
-
-  for (const pattern of PATH_LIKE_PATTERNS) {
-    pattern.lastIndex = 0;
-    if (pattern.test(working)) {
-      hadPathLikeTokens = true;
-      pattern.lastIndex = 0;
-      working = working.replace(pattern, " ");
-    }
-  }
-
+  const working = stripPathTokens(raw);
+  const hadPathLikeTokens = working !== raw;
   const normalized = working
     .normalize("NFKC")
     .replace(/[\x00-\x1f\x7f]/g, " ")
