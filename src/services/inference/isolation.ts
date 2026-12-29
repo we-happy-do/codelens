@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -27,6 +28,7 @@ export interface MinimalEnvOptions {
 }
 
 export interface SubprocessOptions {
+  socketPath?: string;
   binaryPath: string;
   args: readonly string[];
   cwd: string;
@@ -95,7 +97,11 @@ export function buildMinimalAdapterEnv(opts: MinimalEnvOptions): Record<string, 
   if (opts.extraAllowedEnvVars) {
     for (const rawName of opts.extraAllowedEnvVars) {
       const name = rawName.trim();
-      if (!name || HARD_DENIED_ENV_VARS.has(name)) {
+      if (
+        !/^(?:FAKE_[A-Z_]+|[A-Z0-9_]+_(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN))$/.test(name) ||
+        name.startsWith("CODELENS_") ||
+        HARD_DENIED_ENV_VARS.has(name)
+      ) {
         continue;
       }
       const val = source[name];
@@ -165,13 +171,19 @@ export function runIsolatedSubprocess(opts: SubprocessOptions): Promise<Subproce
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(opts.binaryPath, [...opts.args], {
-        cwd: opts.cwd,
-        env: opts.env as NodeJS.ProcessEnv,
-        shell: false,
-        detached: true,
-        stdio: ["pipe", "pipe", "pipe"],
-      });
+      if (!opts.socketPath || !path.isAbsolute(opts.binaryPath)) throw new Error("route_denied");
+      const launcher = fileURLToPath(new URL("./route-launcher.py", import.meta.url));
+      child = spawn(
+        "/usr/bin/python3",
+        ["-IS", launcher, opts.socketPath, opts.binaryPath, ...opts.args],
+        {
+          cwd: opts.cwd,
+          env: opts.env as NodeJS.ProcessEnv,
+          shell: false,
+          detached: true,
+          stdio: ["pipe", "pipe", "pipe"],
+        },
+      );
     } catch {
       resolve({
         exitCode: null,

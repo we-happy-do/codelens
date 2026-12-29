@@ -1,3 +1,4 @@
+import { RouteSchema } from "@/services/inference/route";
 import fs from "node:fs";
 import { z } from "zod";
 import { BACKEND_IDS } from "@/domain/types";
@@ -9,6 +10,7 @@ const BackendConfigItemSchema = z.object({
   id: z.enum(BACKEND_IDS),
   displayName: z.string().trim().min(1).max(80),
   binaryPath: z.string().trim().min(1).max(512),
+  route: RouteSchema.optional(),
   defaultDestination: z.string().trim().min(1).max(200),
   timeoutMs: z.number().int().min(1000).max(300_000),
   authEnvVarNames: z.array(z.string().trim().min(1)).optional(),
@@ -67,6 +69,7 @@ function loadBackendConfigs(): AdapterBackendConfig[] {
     displayName: b.displayName,
     binaryPath: b.binaryPath,
     defaultDestination: b.defaultDestination,
+    route: b.route,
     timeoutMs: b.timeoutMs,
     authEnvVarNames: b.authEnvVarNames ?? defaultAuthEnvVarNames,
   }));

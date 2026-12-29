@@ -1,3 +1,4 @@
+import { startSyntheticGateway } from "../support/synthetic-gateway";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -116,6 +117,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
   let retrievalServer: RetrievalServerHandle;
   let inferenceServer: InferenceServerHandle;
   let deps: WebDeps;
+  let gateway: Awaited<ReturnType<typeof startSyntheticGateway>>;
   let adapterDir: string;
   let inferenceCounterFile: string;
   let fakeAdapterScript: string;
@@ -133,6 +135,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
     pg = await startTempPg();
     workspace = await createSyntheticWorkspace();
     adapterDir = fs.mkdtempSync(path.join(os.tmpdir(), "codelens-api-adapter-"));
+    gateway = await startSyntheticGateway(adapterDir);
     inferenceCounterFile = path.join(adapterDir, "calls.log");
     fakeAdapterScript = createTestAdapterScript(adapterDir, inferenceCounterFile);
 
@@ -172,6 +175,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
           displayName: "OpenCode Test",
           binaryPath: fakeAdapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("opencode"),
           timeoutMs: 10_000,
         },
         {
@@ -179,6 +183,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
           displayName: "AGY Test",
           binaryPath: fakeAdapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("agy"),
           timeoutMs: 10_000,
         },
         {
@@ -186,6 +191,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
           displayName: "Codex Test",
           binaryPath: fakeAdapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("codex"),
           timeoutMs: 10_000,
         },
       ],
@@ -242,6 +248,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
     if (pg) {
       await pg.stop().catch(() => undefined);
     }
+    gateway?.close();
     if (adapterDir) {
       fs.rmSync(adapterDir, { recursive: true, force: true });
     }
@@ -450,6 +457,61 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
     expect(afterCalls).toBe(beforeCalls);
   });
 
+  it("returns 503 without invoking the CLI when inference has a different destination", async () => {
+    const previous = deps.inferenceClient;
+    const registry = createAdapterRegistry({
+      isolationVerified: true,
+      backends: [
+        {
+          id: "opencode",
+          displayName: "Synthetic",
+          binaryPath: fakeAdapterScript,
+          timeoutMs: 5000,
+          defaultDestination: "unapproved-synthetic",
+          route: gateway.route("opencode", "unapproved-synthetic"),
+        },
+      ],
+    });
+    const server = createInferenceServer({
+      registry,
+      authToken: inferenceToken,
+      listenTarget: { host: "127.0.0.1", port: 0 },
+    });
+    const { listenTarget } = await server.start();
+    try {
+      deps.inferenceClient = createInferenceClient({
+        target: listenTarget,
+        authToken: inferenceToken,
+      });
+      const before = fs.existsSync(inferenceCounterFile)
+        ? fs.readFileSync(inferenceCounterFile, "utf8")
+        : "";
+      const res = await diagnosePost(
+        makeRequest("/api/diagnose", {
+          method: "POST",
+          cookie: memberCookie,
+          csrfToken: memberCsrf,
+          origin: ORIGIN,
+          body: {
+            projectId: "acme-orders",
+            question: "账单台账 billing-ledger 金额汇总为何不一致",
+          },
+        }),
+      );
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({
+        status: "backend_unavailable",
+        reasonCode: "inference_unavailable",
+      });
+      expect(
+        fs.existsSync(inferenceCounterFile) ? fs.readFileSync(inferenceCounterFile, "utf8") : "",
+      ).toBe(before);
+    } finally {
+      deps.inferenceClient = previous;
+      await server.close();
+    }
+  });
+
   it("rejects roots, unknown fields, and disallowed backends in PATCH /api/admin/projects/[id]", async () => {
     const withRoots = await adminProjectPatch(
       makeRequest("/api/admin/projects/acme-orders", {
@@ -621,6 +683,7 @@ describe("Web API Security, RBAC, CSRF, Live Revocation & 3-Process Stack", () =
           displayName: "OpenCode Isolated",
           binaryPath: fakeAdapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("opencode"),
           timeoutMs: 10_000,
         },
       ],

@@ -176,7 +176,7 @@ export function AppShell({
               disabled={loggingOut || authState === "unauth"}
               aria-label="退出登录"
               title="退出登录"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface)] text-[var(--cl-muted)] transition-colors hover:border-[var(--cl-danger)] hover:bg-[var(--cl-danger-bg)] hover:text-[var(--cl-danger)] disabled:opacity-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--cl-border-strong)] bg-[var(--cl-surface)] text-[var(--cl-muted)] transition-colors hover:border-[var(--cl-danger)] hover:bg-[var(--cl-danger-bg)] hover:text-[var(--cl-danger)] disabled:opacity-50"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>

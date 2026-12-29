@@ -1,3 +1,4 @@
+import { routeMatches } from "../route";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -97,6 +98,7 @@ export function createAgyAdapter(
       });
 
       const versionRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["--version"],
         cwd: workdir,
@@ -120,6 +122,7 @@ export function createAgyAdapter(
       const version = versionRes.stdout.trim().split(/\r?\n/)[0]?.slice(0, 120) || "unknown";
 
       const helpRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["--help"],
         cwd: workdir,
@@ -168,6 +171,14 @@ export function createAgyAdapter(
   };
 
   const diagnose = async (req: AdapterDiagnoseInput): Promise<AdapterDiagnoseResult> => {
+    if (!routeMatches(cfg, req))
+      return {
+        ok: false,
+        backendId: "agy",
+        status: "backend_unavailable",
+        errorCode: "route_denied",
+        durationMs: 0,
+      };
     const startedAt = Date.now();
     const preflight = await probe();
     if (!preflight.isolationVerified) {
@@ -233,6 +244,7 @@ export function createAgyAdapter(
       ];
 
       const proc = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args,
         cwd: workdir,

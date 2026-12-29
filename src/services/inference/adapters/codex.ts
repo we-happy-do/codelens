@@ -1,3 +1,4 @@
+import { routeMatches } from "../route";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -88,6 +89,7 @@ export function createCodexAdapter(
       });
 
       const versionRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["--version"],
         cwd: workdir,
@@ -111,6 +113,7 @@ export function createCodexAdapter(
       const version = versionRes.stdout.trim().split(/\r?\n/)[0]?.slice(0, 120) || "unknown";
 
       const helpRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["exec", "--help"],
         cwd: workdir,
@@ -159,6 +162,14 @@ export function createCodexAdapter(
   };
 
   const diagnose = async (req: AdapterDiagnoseInput): Promise<AdapterDiagnoseResult> => {
+    if (!routeMatches(cfg, req))
+      return {
+        ok: false,
+        backendId: "codex",
+        status: "backend_unavailable",
+        errorCode: "route_denied",
+        durationMs: 0,
+      };
     const startedAt = Date.now();
     const preflight = await probe();
     if (!preflight.isolationVerified) {
@@ -224,6 +235,7 @@ export function createCodexAdapter(
       ];
 
       const proc = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args,
         cwd: workdir,

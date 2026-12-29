@@ -23,6 +23,7 @@ if (args.includes("--help")) {
   process.exit(0);
 }
 
+fs.writeSync(3, "opencode");
 const chunks = [];
 process.stdin.on("data", (c) => chunks.push(c));
 process.stdin.on("end", () => {

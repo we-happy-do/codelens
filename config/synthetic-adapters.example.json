@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "backends": [
+    {
+      "id": "opencode",
+      "displayName": "opencode",
+      "binaryPath": "/opt/codelens/bin/opencode-fd3",
+      "defaultDestination": "opencode-synthetic",
+      "timeoutMs": 30000,
+      "route": {
+        "backendId": "opencode",
+        "projectIds": ["synthetic-live-verify"],
+        "destination": "opencode-synthetic",
+        "socketPath": "/run/codelens/gateways/opencode-synthetic.sock"
+      }
+    },
+    {
+      "id": "agy",
+      "displayName": "agy",
+      "binaryPath": "/opt/codelens/bin/agy-fd3",
+      "defaultDestination": "agy-synthetic",
+      "timeoutMs": 30000,
+      "route": {
+        "backendId": "agy",
+        "projectIds": ["synthetic-live-verify"],
+        "destination": "agy-synthetic",
+        "socketPath": "/run/codelens/gateways/agy-synthetic.sock"
+      }
+    },
+    {
+      "id": "codex",
+      "displayName": "codex",
+      "binaryPath": "/opt/codelens/bin/codex-fd3",
+      "defaultDestination": "codex-synthetic",
+      "timeoutMs": 30000,
+      "route": {
+        "backendId": "codex",
+        "projectIds": ["synthetic-live-verify"],
+        "destination": "codex-synthetic",
+        "socketPath": "/run/codelens/gateways/codex-synthetic.sock"
+      }
+    }
+  ],
+  "projects": [
+    {
+      "id": "synthetic-live-verify",
+      "allowedBackends": ["opencode", "agy", "codex"],
+      "transmissionPolicy": {
+        "allowSnippetTransmission": false,
+        "approvedDestinations": [
+          {
+            "backendId": "opencode",
+            "destination": "opencode-synthetic",
+            "allowSnippetTransmission": false
+          },
+          {
+            "backendId": "agy",
+            "destination": "agy-synthetic",
+            "allowSnippetTransmission": false
+          },
+          {
+            "backendId": "codex",
+            "destination": "codex-synthetic",
+            "allowSnippetTransmission": false
+          }
+        ]
+      }
+    }
+  ]
+}

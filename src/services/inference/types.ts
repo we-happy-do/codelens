@@ -11,6 +11,7 @@ export interface InferenceSnippet {
 }
 
 export interface AdapterDiagnoseInput {
+  destination: string;
   projectId: string;
   sanitizedQuestion: string;
   allowedModuleAliases: string[];
@@ -20,6 +21,7 @@ export interface AdapterDiagnoseInput {
 
 export type AdapterErrorCode =
   | "backend_unavailable"
+  | "route_denied"
   | "timeout"
   | "invalid_model_output"
   | "isolation_failed"
@@ -63,6 +65,7 @@ export interface AdapterBackendConfig {
   displayName: string;
   binaryPath: string;
   defaultDestination?: string;
+  route?: { backendId: BackendId; projectIds: string[]; destination: string; socketPath: string };
   timeoutMs: number;
   authEnvVarNames?: string[];
 }

@@ -82,7 +82,7 @@ const ApprovedDestinationSchema = z
   })
   .strict();
 
-const TransmissionPolicySchema = z
+export const TransmissionPolicySchema = z
   .object({
     allowSnippetTransmission: z.boolean().default(false),
     approvedDestinations: z.array(ApprovedDestinationSchema).default([]),

@@ -1,3 +1,4 @@
+import { startSyntheticGateway } from "../support/synthetic-gateway";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import { setProjectMembers } from "../../src/data/projects-repo";
 import { bootstrapAdmin, createUser } from "../../src/data/users-repo";
 import { hashPassword } from "../../src/security/crypto";
 import { startIsolatedStack, type RunningStack } from "../../scripts/start-stack";
+import { createEvidenceAdapters } from "../support/evidence-adapters";
 import { createSyntheticWorkspace, type SyntheticWorkspace } from "../support/synthetic-fixtures";
 import { startTempPg, type TempPgInstance } from "../support/temp-pg";
 import {
@@ -23,36 +25,6 @@ import {
 export interface CaptureEvidenceOptions {
   routes?: readonly EvidenceRouteId[];
   outputDir?: string;
-}
-
-function createEvidenceFakeAdapter(dir: string): string {
-  const scriptPath = path.join(dir, "evidence-opencode.mjs");
-  const source = `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("opencode 1.4.2-evidence\\n");
-  process.exit(0);
-}
-if (args.includes("--help")) {
-  process.stdout.write("Usage: opencode run [options]\\n  --format <fmt>\\n");
-  process.exit(0);
-}
-const chunks = [];
-process.stdin.on("data", (c) => chunks.push(c));
-process.stdin.on("end", () => {
-  process.stdout.write(JSON.stringify({
-    outcome: "likely_cause",
-    confidence: "high",
-    moduleAlias: "进度汇总模块",
-    categoryCode: "recalculation_not_triggered",
-    actionCode: "verify_state_change_events",
-    evidenceIds: ["EV-1"],
-  }));
-  process.exit(0);
-});
-`;
-  fs.writeFileSync(scriptPath, source, { mode: 0o755 });
-  return scriptPath;
 }
 
 function buildEvidencePolicyFile(workspace: SyntheticWorkspace): string {
@@ -252,6 +224,7 @@ export async function captureUiEvidence(
   let pg: TempPgInstance | null = null;
   let workspace: SyntheticWorkspace | null = null;
   let stack: RunningStack | null = null;
+  let gateway!: Awaited<ReturnType<typeof startSyntheticGateway>>;
   let adapterDir: string | null = null;
 
   const records: EvidenceCheckRecord[] = [];
@@ -260,7 +233,7 @@ export async function captureUiEvidence(
     pg = await startTempPg();
     workspace = await createSyntheticWorkspace();
     adapterDir = fs.mkdtempSync(path.join(os.tmpdir(), "codelens-evidence-adapter-"));
-    const adapterScript = createEvidenceFakeAdapter(adapterDir);
+    gateway = await startSyntheticGateway(adapterDir);
     const evidencePolicyPath = buildEvidencePolicyFile(workspace);
 
     const pool = createDbPool(pg.databaseUrl);
@@ -284,29 +257,10 @@ export async function captureUiEvidence(
     stack = await startIsolatedStack({
       databaseUrl: pg.databaseUrl,
       policyPath: evidencePolicyPath,
-      adapterConfig: [
-        {
-          id: "opencode",
-          displayName: "OpenCode CLI",
-          binaryPath: adapterScript,
-          defaultDestination: "internal-model-gateway",
-          timeoutMs: 10_000,
-        },
-        {
-          id: "agy",
-          displayName: "AGY CLI",
-          binaryPath: adapterScript,
-          defaultDestination: "internal-model-gateway",
-          timeoutMs: 10_000,
-        },
-        {
-          id: "codex",
-          displayName: "Codex CLI",
-          binaryPath: adapterScript,
-          defaultDestination: "internal-model-gateway",
-          timeoutMs: 10_000,
-        },
-      ],
+      adapterConfig: createEvidenceAdapters(adapterDir).map((b) => ({
+        ...b,
+        route: gateway.route(b.id),
+      })),
       isolationVerified: true,
       webMode: "next-start",
       startupTimeoutMs: 30_000,
@@ -453,6 +407,7 @@ export async function captureUiEvidence(
     if (pg) {
       await pg.stop().catch(() => undefined);
     }
+    gateway?.close();
     if (adapterDir) {
       fs.rmSync(adapterDir, { recursive: true, force: true });
     }

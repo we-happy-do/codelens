@@ -1,3 +1,4 @@
+import { RouteSchema, routeMatches } from "../route";
 import type { BackendId } from "@/domain/types";
 import type {
   AdapterBackendConfig,
@@ -43,7 +44,17 @@ export function createAdapterRegistry(cfg: InferenceRuntimeConfig): AdapterRegis
   };
 
   const adapters = new Map<BackendId, InferenceAdapter>();
-  for (const backend of cfg.backends) {
+  const configs = new Map<BackendId, AdapterBackendConfig>();
+  for (const source of cfg.backends) {
+    const backend = structuredClone(source);
+    const route = RouteSchema.safeParse(backend.route);
+    if (
+      !route.success ||
+      route.data.backendId !== backend.id ||
+      route.data.destination !== backend.defaultDestination
+    )
+      backend.route = undefined;
+    configs.set(backend.id, backend);
     if (adapters.has(backend.id)) {
       throw new Error(`Duplicate inference backend configured: ${backend.id}`);
     }
@@ -72,13 +83,14 @@ export function createAdapterRegistry(cfg: InferenceRuntimeConfig): AdapterRegis
       input: AdapterDiagnoseInput,
     ): Promise<AdapterDiagnoseResult> {
       const adapter = adapters.get(backendId);
-      if (!adapter) {
+      const config = configs.get(backendId);
+      if (!adapter || !config || !routeMatches(config, input)) {
         // Strictly fail closed — NEVER silently fall back to another backend
         return {
           ok: false,
           backendId,
           status: "backend_unavailable",
-          errorCode: "backend_unavailable",
+          errorCode: "route_denied",
           durationMs: 0,
         };
       }

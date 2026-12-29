@@ -1,7 +1,10 @@
+import { startSyntheticGateway } from "../support/synthetic-gateway";
+import { runIsolatedSubprocess } from "@/services/inference/isolation";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import type { BackendId } from "@/domain/types";
 import { createAdapterRegistry } from "@/services/inference/adapters/registry";
 import { createInferenceClient, InferenceClientError } from "@/services/inference/client";
@@ -22,6 +25,7 @@ const FAKE_BINARIES: Record<BackendId, string> = {
 
 const SAMPLE_INPUT: AdapterDiagnoseInput = {
   projectId: "demo-project",
+  destination: "local-test",
   sanitizedQuestion: "为什么任务完成后进度汇总没有自动更新？",
   allowedModuleAliases: ["进度汇总模块", "状态流转模块"],
   snippets: [
@@ -44,6 +48,25 @@ const SAMPLE_INPUT: AdapterDiagnoseInput = {
   ],
 };
 
+function fetchViaSocket(socketPath: string, token: string, body: unknown) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    const req = http.request(
+      {
+        socketPath,
+        path: "/diagnose",
+        method: "POST",
+        headers: { "x-codelens-internal-token": token },
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      },
+    );
+    req.on("error", reject);
+    req.end(JSON.stringify(body));
+  });
+}
+
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -55,6 +78,10 @@ function isProcessAlive(pid: number): boolean {
 }
 
 describe("Inference Adapters & Isolated Local IPC Server", () => {
+  let gateway: Awaited<ReturnType<typeof startSyntheticGateway>>;
+  beforeEach(async () => {
+    gateway = await startSyntheticGateway(makeTempDir("route-"));
+  });
   const tempDirs: string[] = [];
   const savedEnv: Record<string, string | undefined> = {};
 
@@ -85,6 +112,7 @@ describe("Inference Adapters & Isolated Local IPC Server", () => {
       displayName: `Fake ${id}`,
       binaryPath: FAKE_BINARIES[id],
       defaultDestination: "local-test",
+      route: gateway.route(id, "local-test", ["demo-project"]),
       timeoutMs: 5000,
       authEnvVarNames: ["FAKE_MODE", "FAKE_CAPTURE_FILE", "FAKE_GRANDCHILD_PID_FILE"],
       ...overrides?.backendOverrides?.[id],
@@ -100,6 +128,7 @@ describe("Inference Adapters & Isolated Local IPC Server", () => {
   }
 
   afterEach(() => {
+    gateway?.close();
     for (const [key, val] of Object.entries(savedEnv)) {
       if (val === undefined) {
         delete process.env[key];
@@ -116,7 +145,69 @@ describe("Inference Adapters & Isolated Local IPC Server", () => {
     }
   });
 
+  it("permits only the inherited gateway and denies direct network and Unix sockets", async () => {
+    const result = await runIsolatedSubprocess({
+      binaryPath: "/usr/bin/python3",
+      cwd: makeTempDir("route-test-"),
+      env: {},
+      timeoutMs: 3000,
+      socketPath: gateway.route("codex").socketPath,
+      args: [
+        "-IS",
+        "-c",
+        `import socket,os
+for family in [socket.AF_INET,socket.AF_INET6,socket.AF_UNIX]:
+    try:
+        socket.socket(family)
+    except PermissionError:
+        continue
+    raise RuntimeError("unexpected socket access")
+os.write(3,b"synthetic-route")`,
+      ],
+    });
+    expect(result.exitCode).toBe(0);
+    expect(gateway.received.join("")).toBe("synthetic-route");
+  });
+
   describe.each(["opencode", "agy", "codex"] as const)("adapter contract: %s", (backendId) => {
+    it("rejects inconsistent local routes before any CLI invocation", async () => {
+      const dir = makeTempDir("codelens-route-");
+      const marker = path.join(dir, "invoked");
+      const binaryPath = path.join(dir, "unexpected");
+      fs.writeFileSync(
+        binaryPath,
+        `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(marker)}, "called")`,
+        { mode: 0o700 },
+      );
+      for (const change of [
+        { defaultDestination: "unapproved-synthetic" },
+        { route: undefined },
+        { route: gateway.route(backendId, "local-test", ["other"]) },
+        { route: gateway.route(backendId, "different", ["demo-project"]) },
+        {
+          route: gateway.route(backendId === "agy" ? "codex" : "agy", "local-test", [
+            "demo-project",
+          ]),
+        },
+        {
+          route: {
+            ...gateway.route(backendId, "local-test", ["demo-project"]),
+            socketPath: path.join(dir, "missing.sock"),
+          },
+        },
+        { defaultDestination: undefined },
+      ]) {
+        const registry = createAdapterRegistry(
+          buildRuntimeConfig({
+            backendOverrides: { [backendId]: { binaryPath, ...change } },
+          }),
+        );
+        const result = await registry.diagnose(backendId, SAMPLE_INPUT);
+        expect(fs.existsSync(marker)).toBe(false);
+        expect(result).toMatchObject({ ok: false, status: "backend_unavailable" });
+      }
+    });
+
     it("runs in isolated 0700 temp workdir, strips host secrets, passes restricted flags & stdin, and cleans up workdir", async () => {
       const testDir = makeTempDir(`codelens-test-${backendId}-`);
       const captureFile = path.join(testDir, "capture.json");
@@ -139,6 +230,7 @@ describe("Inference Adapters & Isolated Local IPC Server", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
 
+      expect(gateway.received.join("")).toBe(backendId);
       expect(result.backendId).toBe(backendId);
       expect(result.output).toEqual({
         outcome: "likely_cause",
@@ -420,6 +512,19 @@ describe("Inference Adapters & Isolated Local IPC Server", () => {
         expect(backends.backends).toHaveLength(3);
         expect(backends.backends.every((b) => b.available && b.isolationVerified)).toBe(true);
 
+        for (const patch of [
+          { destination: "wrong" },
+          { projectId: "other" },
+          { destination: undefined },
+          { backendId: "unknown" },
+        ]) {
+          const response = await fetchViaSocket(socketPath, authToken, {
+            ...SAMPLE_INPUT,
+            backendId: "codex",
+            ...patch,
+          });
+          expect(response).toBe(503);
+        }
         const diag = await client.diagnose({
           backendId: "codex",
           ...SAMPLE_INPUT,

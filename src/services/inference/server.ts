@@ -39,6 +39,7 @@ const DiagnoseBodySchema = z
   .object({
     backendId: z.enum(BACKEND_IDS),
     projectId: z.string().min(1).max(64),
+    destination: z.string().min(1).max(200),
     sanitizedQuestion: z.string().min(1).max(2000),
     allowedModuleAliases: z.array(z.string().min(1).max(64)).max(64),
     snippets: z.array(InferenceSnippetSchema).max(8),
@@ -150,12 +151,21 @@ export function createInferenceServer(opts: InferenceServerOptions): InferenceSe
 
         const parsed = DiagnoseBodySchema.safeParse(rawBody);
         if (!parsed.success) {
-          sendJson(res, 400, { error: "invalid_request" });
+          const missingRoute = parsed.error.issues.some((i) =>
+            ["backendId", "projectId", "destination"].includes(String(i.path[0])),
+          );
+          sendJson(res, missingRoute ? 503 : 400, {
+            error: missingRoute ? "route_denied" : "invalid_request",
+          });
           return;
         }
 
         const { backendId, ...diagnoseInput } = parsed.data;
         const result = await opts.registry.diagnose(backendId, diagnoseInput);
+        if (!result.ok && result.errorCode === "route_denied") {
+          sendJson(res, 503, { error: "route_denied" });
+          return;
+        }
         sendJson(res, 200, result);
         return;
       }

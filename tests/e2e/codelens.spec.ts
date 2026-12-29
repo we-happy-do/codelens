@@ -1,3 +1,4 @@
+import { startSyntheticGateway } from "../support/synthetic-gateway";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -119,6 +120,7 @@ test.describe("CodeLens Full Browser E2E", () => {
   let pg: TempPgInstance;
   let workspace: SyntheticWorkspace;
   let stack: RunningStack;
+  let gateway: Awaited<ReturnType<typeof startSyntheticGateway>>;
   let adapterDir: string;
   let webUrl = "";
 
@@ -126,6 +128,7 @@ test.describe("CodeLens Full Browser E2E", () => {
     pg = await startTempPg();
     workspace = await createSyntheticWorkspace();
     adapterDir = fs.mkdtempSync(path.join(os.tmpdir(), "codelens-e2e-adapter-"));
+    gateway = await startSyntheticGateway(adapterDir);
     const adapterScript = createE2eFakeAdapter(adapterDir);
     const e2ePolicyPath = buildE2ePolicyFile(workspace);
 
@@ -149,6 +152,10 @@ test.describe("CodeLens Full Browser E2E", () => {
           displayName: "OpenCode CLI",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("opencode", "internal-model-gateway", [
+            "acme-orders",
+            "conflicting-wiki-app",
+          ]),
           timeoutMs: 10_000,
         },
         {
@@ -156,6 +163,7 @@ test.describe("CodeLens Full Browser E2E", () => {
           displayName: "AGY CLI",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("agy"),
           timeoutMs: 10_000,
         },
         {
@@ -163,6 +171,7 @@ test.describe("CodeLens Full Browser E2E", () => {
           displayName: "Codex CLI",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("codex"),
           timeoutMs: 10_000,
         },
       ],
@@ -187,6 +196,7 @@ test.describe("CodeLens Full Browser E2E", () => {
     if (pg) {
       await pg.stop().catch(() => undefined);
     }
+    gateway?.close();
     if (adapterDir) {
       fs.rmSync(adapterDir, { recursive: true, force: true });
     }

@@ -4,7 +4,7 @@
 
 本目录采用扁平结构，所有页面由 `npm run wiki:index` 自动索引，禁止手工编辑本文件或添加子目录与集中式 `log.md`。
 
-- [适配器与受控推理](./adapters-and-inference.md)（`inference`）：OpenCode/AGY/Codex 三适配器隔离执行、默认拒绝外发策略与封闭词表输出校验
+- [适配器与受控推理](./adapters-and-inference.md)（`inference`）：OpenCode/AGY/Codex 三适配器隔离执行、目标审批与本地网关绑定、封闭输出、合成截图与上线前实机验收
 - [架构与三进程隔离](./architecture-and-isolation.md)（`architecture`）：CodeLens 5 层模块 DAG、Web/Retrieval/Inference 三进程物理隔离与零容器运行边界
 - [鉴权、配额与运维治理](./auth-quota-and-operations.md)（`operations`）：一次性管理员引导、实时会话吊销、原子配额与 24h 提取预算、审计脱敏及验证门禁
 - [检索与防泄露控制](./retrieval-and-anti-leakage.md)（`security`）：部署者只读白名单、Linux FD 锚定文件系统、有界检索预算与零源码输出防线

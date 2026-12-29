@@ -1,3 +1,4 @@
+import { routeMatches } from "../route";
 import fs from "node:fs";
 import {
   buildMinimalAdapterEnv,
@@ -95,6 +96,7 @@ export function createOpenCodeAdapter(
       });
 
       const versionRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["--version"],
         cwd: workdir,
@@ -118,6 +120,7 @@ export function createOpenCodeAdapter(
       const version = versionRes.stdout.trim().split(/\r?\n/)[0]?.slice(0, 120) || "unknown";
 
       const helpRes = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["run", "--help"],
         cwd: workdir,
@@ -166,6 +169,14 @@ export function createOpenCodeAdapter(
   };
 
   const diagnose = async (req: AdapterDiagnoseInput): Promise<AdapterDiagnoseResult> => {
+    if (!routeMatches(cfg, req))
+      return {
+        ok: false,
+        backendId: "opencode",
+        status: "backend_unavailable",
+        errorCode: "route_denied",
+        durationMs: 0,
+      };
     const startedAt = Date.now();
     const preflight = await probe();
     if (!preflight.isolationVerified) {
@@ -206,6 +217,7 @@ export function createOpenCodeAdapter(
 
       const prompt = buildDiagnosisPrompt(req);
       const proc = await runIsolatedSubprocess({
+        socketPath: cfg.route?.socketPath,
         binaryPath: cfg.binaryPath,
         args: ["run", "--format", "json"],
         cwd: workdir,

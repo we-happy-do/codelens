@@ -11,10 +11,10 @@ CodeLens 是面向桌面端的高密度中文受控检索与问题定位工作�
 | `--cl-bg`             | `#F4F6F9` | 工作台主画布背景                         | 与 `--cl-ink` 对比度 `16.0:1`       |
 | `--cl-surface`        | `#FFFFFF` | 卡片、表单、表格、顶栏与左侧窄导航栏底色 | 与 `--cl-ink` 对比度 `17.4:1`       |
 | `--cl-surface-subtle` | `#EEF2F6` | 表头、只读信息条、次级容器底色           | 与 `--cl-ink` 对比度 `15.5:1`       |
-| `--cl-border`         | `#D5DCE4` | 1px 清晰分割线与输入框默认边框           | 明确区分信息层级                    |
-| `--cl-border-strong`  | `#94A3B8` | 控件描边与高对比度边框                   | 与 `#FFFFFF` 对比度 `>= 3:1`        |
+| `--cl-border`         | `#D5DCE4` | 1px 清晰分割线与非交互容器边框           | 明确区分信息层级                    |
+| `--cl-border-strong`  | `#64748B` | 输入框、文本域、选择器与按钮边框         | 与 `#FFFFFF` 对比度 `4.76:1`        |
 | `--cl-ink`            | `#111827` | 主标题、正文、表格主数据                 | AAA 级可读性                        |
-| `--cl-muted`          | `#4B5563` | 辅助说明、时间戳、次级标签               | 与 `#FFFFFF` 对比度 `7.5:1`（AA+）  |
+| `--cl-muted`          | `#4B5563` | 辅助说明、时间戳、次级标签与占位符       | 与 `#FFFFFF` 对比度 `7.56:1`（AAA） |
 | `--cl-accent`         | `#1D4ED8` | 主操作按钮、激活导航项、焦点环           | 与 `#FFFFFF` 文字对比度 `6.7:1`     |
 | `--cl-accent-hover`   | `#1E40AF` | 主按钮悬停态                             | 与 `#FFFFFF` 文字对比度 `8.6:1`     |
 | `--cl-accent-soft`    | `#EFF6FF` | 导航激活底色、提示条底色                 | 与 `--cl-accent` 对比度 `6.2:1`     |
@@ -61,4 +61,5 @@ CodeLens 是面向桌面端的高密度中文受控检索与问题定位工作�
 - 全站保持 `0` 条 `@axe-core/playwright` serious/critical 违规。
 - 每个页面包含唯一 `<header>`、`<nav aria-label="主导航">`、`<main>` 与 `<h1>`。
 - 所有输入框与选择器必须绑定显式 `<label htmlFor>`；所有图标按钮必须同时具备 `aria-label` 与 `title`。
+- 输入框与文本域的占位符统一使用 `--cl-muted`，保持 `opacity: 1`，白底对比度至少为 `4.5:1`。控件边框使用 `--cl-border-strong`，白底对比度至少为 `3:1`。
 - 键盘焦点采用 `2px` `--cl-accent` 外轮廓，确保 Tab 导航全程可见。

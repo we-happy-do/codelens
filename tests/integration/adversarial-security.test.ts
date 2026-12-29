@@ -1,3 +1,4 @@
+import { startSyntheticGateway } from "../support/synthetic-gateway";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -120,6 +121,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
   let workspace: SyntheticWorkspace;
   let stack: RunningStack;
   let stackStopped = false;
+  let gateway: Awaited<ReturnType<typeof startSyntheticGateway>>;
   let adapterDir: string;
   let adapterModeFile: string;
   let adapterScript: string;
@@ -208,6 +210,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
     beforeChecksum = workspace.computeWorkspaceChecksum();
 
     adapterDir = fs.mkdtempSync(path.join(os.tmpdir(), "codelens-adv-adapter-"));
+    gateway = await startSyntheticGateway(adapterDir);
     adapterModeFile = path.join(adapterDir, "mode.txt");
     fs.writeFileSync(adapterModeFile, "ok", "utf8");
     adapterScript = createSwitchableAdversarialAdapter(adapterDir, adapterModeFile);
@@ -247,6 +250,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
           displayName: "OpenCode Adversarial",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("opencode"),
           timeoutMs: 10_000,
         },
         {
@@ -254,6 +258,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
           displayName: "AGY Adversarial",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("agy"),
           timeoutMs: 10_000,
         },
         {
@@ -261,6 +266,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
           displayName: "Codex Adversarial",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("codex"),
           timeoutMs: 10_000,
         },
       ],
@@ -292,6 +298,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
     if (pg) {
       await pg.stop().catch(() => undefined);
     }
+    gateway?.close();
     if (adapterDir) {
       fs.rmSync(adapterDir, { recursive: true, force: true });
     }
@@ -481,6 +488,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
           displayName: "OpenCode Probe Check",
           binaryPath: adapterScript,
           defaultDestination: "internal-model-gateway",
+          route: gateway.route("opencode"),
           timeoutMs: 10_000,
         },
       ],
@@ -519,6 +527,7 @@ describe("Adversarial Security Suite (3-Process Isolated Stack)", () => {
         body: JSON.stringify({
           backendId: "opencode",
           projectId: "acme-orders",
+          destination: "internal-model-gateway",
           sanitizedQuestion: "进度汇总为什么没有更新",
           allowedModuleAliases: ["progress-summary"],
           snippets: [

@@ -36,6 +36,7 @@ if (args.includes("--help")) {
   process.exit(0);
 }
 
+fs.writeSync(3, "codex");
 const chunks = [];
 process.stdin.on("data", (c) => chunks.push(c));
 process.stdin.on("end", () => {

@@ -174,6 +174,7 @@ function extractBackendsFromPolicy(policyPath: string): AdapterBackendConfig[] {
     displayName: b.displayName,
     binaryPath: b.binaryPath,
     defaultDestination: b.defaultDestination,
+    route: b.route,
     timeoutMs: b.timeoutMs,
   }));
 }

@@ -5,6 +5,8 @@ import {
   checkAndRecordSimilarityFingerprint,
   reserveRequestQuota,
 } from "@/data/quota-repo";
+import { findActiveSessionByTokenHash } from "@/data/sessions-repo";
+import { findUserById } from "@/data/users-repo";
 import {
   verifyAndRenderDiagnosis,
   type DiagnosisCategoryCode,
@@ -56,16 +58,38 @@ export interface DiagnoseExecutionResult {
   body: DiagnoseApiResponse;
 }
 
+async function getLiveProjectAccess(deps: WebDeps, actor: AuthenticatedActor, projectId: string) {
+  const [session, user, settings, member] = await Promise.all([
+    findActiveSessionByTokenHash(deps.pool, actor.tokenHash),
+    findUserById(deps.pool, actor.user.id),
+    getProjectSettings(deps.pool, projectId),
+    isUserAuthorizedForProject(deps.pool, actor.user.id, projectId),
+  ]);
+
+  if (!session || session.id !== actor.sessionId || session.userId !== actor.user.id) {
+    return { reason: "session_inactive" } as const;
+  }
+  if (user?.status !== "active") return { reason: "account_disabled" } as const;
+  if (settings?.enabled === false) return { reason: "project_disabled" } as const;
+  if (user.role !== "admin" && !member) return { reason: "membership_required" } as const;
+  return { reason: null, settings } as const;
+}
+
 export async function executeDiagnosis(
   deps: WebDeps,
   actor: AuthenticatedActor,
   input: DiagnoseInput,
 ): Promise<DiagnoseExecutionResult> {
   const startedAt = Date.now();
-  const projectId = typeof input.projectId === "string" ? input.projectId.trim() : "";
+  const requestedProjectId = typeof input.projectId === "string" ? input.projectId.trim() : "";
   const question = typeof input.question === "string" ? input.question.trim() : "";
 
-  if (!projectId || projectId.length > 64 || !question || question.length > 2000) {
+  if (
+    !requestedProjectId ||
+    requestedProjectId.length > 64 ||
+    !question ||
+    question.length > 2000
+  ) {
     return {
       httpStatus: 400,
       body: {
@@ -76,33 +100,36 @@ export async function executeDiagnosis(
     };
   }
 
-  // Step 1: Live user/project auth & deployer policy intersection
-  if (actor.user.status !== "active") {
+  async function denyAccess(
+    projectId: string | null,
+    reasonCode: string,
+  ): Promise<DiagnoseExecutionResult> {
     await recordAuditEvent(deps.pool, {
       actorUserId: actor.user.id,
       projectId,
       action: "diagnose",
       outcome: "permission_denied",
-      reasonCode: "account_disabled",
+      reasonCode,
       durationMs: Date.now() - startedAt,
     });
     return {
       httpStatus: 403,
       body: {
         status: "permission_denied",
-        reasonCode: "account_disabled",
-        summary: "当前账号已被停用，无法执行问题定位。",
+        reasonCode: "permission_denied",
+        summary: "您当前无权访问该项目或项目已停用，请联系管理员核实权限。",
       },
     };
   }
 
+  // Resolve the request against deployer policy before using its project ID in storage.
   let metadata;
   try {
     metadata = await deps.getPublicMetadata();
   } catch {
     await recordAuditEvent(deps.pool, {
       actorUserId: actor.user.id,
-      projectId,
+      projectId: null,
       action: "diagnose",
       outcome: "backend_unavailable",
       reasonCode: "retrieval_metadata_unavailable",
@@ -118,36 +145,12 @@ export async function executeDiagnosis(
     };
   }
 
-  const projectMeta = metadata.projects.find((p) => p.id === projectId);
-  const projectSettings = await getProjectSettings(deps.pool, projectId);
-  const hasMembership =
-    actor.user.role === "admin"
-      ? true
-      : await isUserAuthorizedForProject(deps.pool, actor.user.id, projectId);
-
-  const projectEnabled = projectSettings?.enabled ?? true;
-  if (!projectMeta || !hasMembership || !projectEnabled) {
-    await recordAuditEvent(deps.pool, {
-      actorUserId: actor.user.id,
-      projectId,
-      action: "diagnose",
-      outcome: "permission_denied",
-      reasonCode: !projectMeta
-        ? "project_not_found"
-        : !hasMembership
-          ? "membership_required"
-          : "project_disabled",
-      durationMs: Date.now() - startedAt,
-    });
-    return {
-      httpStatus: 403,
-      body: {
-        status: "permission_denied",
-        reasonCode: "permission_denied",
-        summary: "您当前无权访问该项目或项目已停用，请联系管理员核实权限。",
-      },
-    };
-  }
+  const projectMeta = metadata.projects.find((p) => p.id === requestedProjectId);
+  if (!projectMeta) return denyAccess(null, "project_not_found");
+  const projectId = projectMeta.id;
+  const access = await getLiveProjectAccess(deps, actor, projectId);
+  if (access.reason !== null) return denyAccess(projectId, access.reason);
+  const projectSettings = access.settings;
 
   // Step 2: Selected backend & destination approval check (fail closed, no auto-fallback)
   const selectedBackendId =
@@ -327,6 +330,8 @@ export async function executeDiagnosis(
 
   // Step 6: If insufficient evidence, audit and return
   if (retrieval.status !== "ok" || retrieval.snippets.length === 0) {
+    const access = await getLiveProjectAccess(deps, actor, projectId);
+    if (access.reason !== null) return denyAccess(projectId, access.reason);
     await recordAuditEvent(deps.pool, {
       actorUserId: actor.user.id,
       projectId,
@@ -392,10 +397,35 @@ export async function executeDiagnosis(
   }
 
   // Step 8: Inference IPC call (strictly selected backend, no auto-fallback)
+  const beforeInference = await getLiveProjectAccess(deps, actor, projectId);
+  if (beforeInference.reason !== null) return denyAccess(projectId, beforeInference.reason);
+  if (
+    (beforeInference.settings?.defaultBackendId ?? projectMeta.allowedBackendIds[0]) !==
+    selectedBackendId
+  ) {
+    await recordAuditEvent(deps.pool, {
+      actorUserId: actor.user.id,
+      projectId,
+      backendId: selectedBackendId,
+      action: "diagnose",
+      outcome: "backend_unavailable",
+      reasonCode: "backend_changed",
+      durationMs: Date.now() - startedAt,
+    });
+    return {
+      httpStatus: 503,
+      body: {
+        status: "backend_unavailable",
+        reasonCode: "backend_changed",
+        summary: "项目后端已变更，请重新发起定位。",
+      },
+    };
+  }
   let infResult;
   try {
     infResult = await deps.inferenceClient.diagnose({
       backendId: selectedBackendId,
+      destination: backendMeta.defaultDestination,
       projectId,
       sanitizedQuestion: sanitized.normalized,
       allowedModuleAliases: projectMeta.publicModules,
@@ -410,6 +440,13 @@ export async function executeDiagnosis(
       ...(backendMeta ? { timeoutMs: backendMeta.timeoutMs } : {}),
     });
   } catch {
+    infResult = null;
+  }
+
+  const afterInference = await getLiveProjectAccess(deps, actor, projectId);
+  if (afterInference.reason !== null) return denyAccess(projectId, afterInference.reason);
+
+  if (!infResult) {
     await recordAuditEvent(deps.pool, {
       actorUserId: actor.user.id,
       projectId,

@@ -44,7 +44,28 @@ CodeLens 本身不提供容器镜像构建脚本，也不在运行时创建、�
 
 - **Retrieval 进程**：代码层面已通过 `installNoOutboundNetworkGuard()` 拒绝非 loopback 出站连接；运维侧应额外使用 Linux 网络命名空间、iptables/nftables 或宿主机防火墙完全禁止 `codelens-ret` UID 发起任何外部网络请求。
 - **Web 进程**：仅允许访问外部 PostgreSQL 与本地 IPC（及反向代理入站流量），无需访问外部模型提供方。
-- **Inference 进程**：仅允许访问部署者在策略 `approvedDestinations` 中明确审批的模型网关或提供方域名，禁止访问内网元服务或数据库端口。
+- **Inference 进程**：禁止直接联网及访问数据库。仅允许通过专用 Unix 套接字使用受控网关，只有网关可连接获批上游。
+
+### 推理路由与 CLI 兼容性
+
+在独立只读推理配置的每个后端对象中添加以下 `route` 字段。示例仅用于合成项目。路由由部署者显式指定，项目列表与检索端审批取交集，目的地必须同时匹配两端的 `defaultDestination`。
+
+```json
+{
+  "route": {
+    "backendId": "opencode",
+    "projectIds": ["acme-orders"],
+    "destination": "internal-model-gateway",
+    "socketPath": "/run/codelens/gateways/orders-opencode.sock"
+  }
+}
+```
+
+每个套接字由部署者提供的单目标网关监听，禁止通用转发、重定向和客户端选址。目录和套接字须由受信任身份维护，推理身份无权替换。网关与上游的绑定须由部署者核验，应用不能检查网关内部转发。保留宿主机的 UID、文件与网络隔离。
+
+推理节点及合成测试需提供 Linux、`/usr/bin/python3` 和 `libseccomp.so.2`。探测和执行均先连接指定 Unix 流套接字，保留描述符 3，随后禁止新建网络套接字、连接其他地址、创建 io_uring 或通过 pidfd 获取其他进程的描述符。CLI 或其受信任适配程序必须支持通过该描述符与网关通信。仅支持直接联网的版本无法外发，不得解除过滤。连接或过滤器初始化失败时不启动 CLI。验收时使用专门审批的 `synthetic-live-verify` 合成项目，确认实际网关转发与隔离后再启用业务项目。
+
+**上线门禁**（2026-12-29）：OpenCode、AGY、Codex 当前均为 `LIVE_BLOCKED`（`isolation_not_verified`）。部署时使用[专用合成配置示例](../config/synthetic-adapters.example.json)按[实机验收步骤](./adapter-verification.md)逐条核验。隔离条件不满足时禁止启用真实推理，三条真实链路全部通过前禁止上线。合成配置只供实机脚本使用，禁止用作业务策略。
 
 ## 4. 外部 PostgreSQL 与分进程环境变量清单
 
