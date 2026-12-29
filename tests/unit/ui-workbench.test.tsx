@@ -356,6 +356,35 @@ describe("DiagnoseWorkbench state reset & admin panel invariants", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("renders complete audit actor UUIDs with wrapping and a placeholder for missing IDs", () => {
+    const actorUserId = "12345678-1234-4123-8123-123456789abc";
+    const actorEvent: AuditEventItem = {
+      id: "ev-1",
+      createdAt: "2026-12-29T10:05:00.000Z",
+      actorUserId,
+      projectId: "billing-core",
+      action: "diagnose",
+      backendId: "opencode",
+      outcome: "completed",
+      reasonCode: null,
+      candidateFileCount: 12,
+      snippetCount: 4,
+      snippetBytes: 2048,
+      durationMs: 420,
+    };
+
+    render(
+      <AdminAuditPanel
+        initialEvents={[actorEvent, { ...actorEvent, id: "ev-2", actorUserId: null }]}
+      />,
+    );
+
+    const uuidCell = screen.getByRole("cell", { name: actorUserId });
+    expect(uuidCell).not.toHaveClass("truncate");
+    expect(uuidCell).toHaveClass("wrap-anywhere");
+    expect(screen.getByRole("cell", { name: "—" })).toBeInTheDocument();
+  });
+
   it("supports pagination controls (上一页/下一页) and resets to page 1 on filter submit in AdminAuditPanel", async () => {
     const makeEvents = (count: number, prefix: string): AuditEventItem[] =>
       Array.from({ length: count }, (_, idx) => ({

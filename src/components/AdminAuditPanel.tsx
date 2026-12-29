@@ -255,7 +255,7 @@ export function AdminAuditPanel({ initialEvents }: AdminAuditPanelProps) {
                     <td className="whitespace-nowrap px-3 py-2 font-medium text-[var(--cl-ink)]">
                       {ev.action}
                     </td>
-                    <td className="max-w-[120px] truncate px-3 py-2 text-[var(--cl-muted)]">
+                    <td className="px-3 py-2 wrap-anywhere text-[var(--cl-muted)]">
                       {ev.actorUserId ?? "—"}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-[var(--cl-ink)]">
