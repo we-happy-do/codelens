@@ -1,0 +1,10 @@
+.next/
+node_modules/
+coverage/
+test-results/
+playwright-report/
+.factory/
+.worktrees/
+.superpowers/
+.agents/
+package-lock.json

@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --cl-bg: #f4f6f9;
+  --cl-surface: #ffffff;
+  --cl-surface-subtle: #eef2f6;
+  --cl-border: #d5dce4;
+  --cl-border-strong: #94a3b8;
+  --cl-ink: #111827;
+  --cl-muted: #4b5563;
+  --cl-accent: #1d4ed8;
+  --cl-accent-hover: #1e40af;
+  --cl-accent-soft: #eff6ff;
+  --cl-success: #166534;
+  --cl-success-bg: #dcfce7;
+  --cl-warning: #92400e;
+  --cl-warning-bg: #fef3c7;
+  --cl-danger: #991b1b;
+  --cl-danger-bg: #fee2e2;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  background-color: var(--cl-bg);
+  color: var(--cl-ink);
+  font-family:
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Microsoft YaHei",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}

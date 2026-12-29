@@ -1,0 +1,52 @@
+name: PR UI Evidence
+
+on:
+  pull_request:
+    paths:
+      - "src/app/**"
+      - "src/components/**"
+      - "DESIGN.md"
+      - "scripts/verify-evidence.ts"
+      - "tests/e2e/**"
+
+concurrency:
+  group: ui-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ui-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      CODELENS_TEMP_PG_ENGINE: pglite
+      PLAYWRIGHT_BROWSERS_PATH: ~/.cache/ms-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium system deps on cache hit
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - run: npm run verify:evidence -- --screenshots-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codelens-ui-evidence
+          path: test-results/evidence
+          retention-days: 7

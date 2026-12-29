@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "allowedExtensions": [".ts", ".tsx", ".js", ".jsx", ".md"],
+  "backends": [
+    {
+      "id": "opencode",
+      "displayName": "OpenCode CLI",
+      "binaryPath": "/usr/local/bin/opencode",
+      "defaultDestination": "internal-model-gateway",
+      "timeoutMs": 30000
+    },
+    {
+      "id": "agy",
+      "displayName": "AGY CLI",
+      "binaryPath": "/usr/local/bin/agy",
+      "defaultDestination": "internal-model-gateway",
+      "timeoutMs": 30000
+    },
+    {
+      "id": "codex",
+      "displayName": "Codex CLI",
+      "binaryPath": "/usr/local/bin/codex",
+      "defaultDestination": "internal-model-gateway",
+      "timeoutMs": 30000
+    }
+  ],
+  "projects": [
+    {
+      "id": "atlas-billing",
+      "displayName": "Atlas 计费与账单中心（示例）",
+      "roots": ["/srv/codelens/readonly/atlas-billing"],
+      "allowedBackends": ["opencode", "agy", "codex"],
+      "transmissionPolicy": {
+        "allowSnippetTransmission": false,
+        "approvedDestinations": []
+      },
+      "moduleAliases": [
+        {
+          "alias": "计费任务调度模块",
+          "pathPrefixes": ["src/billing/scheduler", "docs/wiki/billing-scheduler.md"]
+        },
+        {
+          "alias": "账单汇总计算模块",
+          "pathPrefixes": ["src/billing/rollup", "docs/wiki/billing-rollup.md"]
+        }
+      ]
+    },
+    {
+      "id": "nebula-workflow",
+      "displayName": "Nebula 审批与状态流转服务（示例）",
+      "roots": ["/srv/codelens/readonly/nebula-core", "/srv/codelens/readonly/nebula-workers"],
+      "allowedBackends": ["opencode"],
+      "transmissionPolicy": {
+        "allowSnippetTransmission": false,
+        "approvedDestinations": []
+      },
+      "moduleAliases": [
+        {
+          "alias": "进度汇总模块",
+          "pathPrefixes": ["src/progress", "docs/wiki/progress-rollup.md"]
+        },
+        {
+          "alias": "状态变更事件模块",
+          "pathPrefixes": ["src/events", "docs/wiki/state-events.md"]
+        }
+      ]
+    }
+  ]
+}

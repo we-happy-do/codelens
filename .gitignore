@@ -1,0 +1,16 @@
+.superpowers/
+.factory/
+.worktrees/
+.agents/
+.next/
+out/
+node_modules/
+test-results/
+playwright-report/
+coverage/
+.env
+.env.*
+!.env.example
+*.config.json
+*.tsbuildinfo
+next-env.d.ts
