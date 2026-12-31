@@ -315,4 +315,48 @@ describe("validateAndSanitizeOutput", () => {
       );
     }
   });
+
+  it("redacts POSIX and Windows versioned spaced directories completely without swallowing trailing Chinese text", () => {
+    const res = validateAndSanitizeOutput(
+      makePayload({
+        summary:
+          "排查 /Library/Java 1.8/bin/java、/opt/Java 1.8.0/bin/java发现崩溃、/opt/v1.8 runtime/bin/app异常 与 /Users/张三/应用 1.8/config.yaml异常。",
+        suggestions: [
+          "检查 C:\\Program Files\\Java 1.8\\bin\\java.exe、C:\\Program Files\\Java 1.8\\bin\\java.exe报错、D:\\Apps\\Node 20.11.1\\bin\\node.exe发现异常 与 D:/Apps/Python 3.12/bin/python.exe超时。",
+        ],
+      }),
+      repoDir,
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.summary).toBe(
+        "排查 <redacted-path>、<redacted-path>发现崩溃、<redacted-path>异常 与 <redacted-path>异常。",
+      );
+      expect(res.data.suggestions[0]).toBe(
+        "检查 <redacted-path>、<redacted-path>报错、<redacted-path>发现异常 与 <redacted-path>超时。",
+      );
+    }
+  });
+
+  it("preserves Chinese repo-relative paths containing lib/bin/dev/run/sys or cue-ending nouns while still redacting Chinese-adjacent absolute paths", () => {
+    const res = validateAndSanitizeOutput(
+      makePayload({
+        summary:
+          "参考 模块/lib/helper.ts、文档/说明/lib/utils.ts、工具/bin/cli.ts、配置/dev/app.yaml、服务/run/worker.ts、后端/sys/init.ts、行为/app/main.ts 与 路由/orders/pay.ts。",
+        suggestions: [
+          "加载/lib/x86_64-linux-gnu/libc.so报错，位于/bin/sh异常，配置文件在/etc/nginx/nginx.conf发现错误，错误/var/log/app/service.log与目录/home/alice/app.ts。",
+        ],
+      }),
+      repoDir,
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.summary).toBe(
+        "参考 模块/lib/helper.ts、文档/说明/lib/utils.ts、工具/bin/cli.ts、配置/dev/app.yaml、服务/run/worker.ts、后端/sys/init.ts、行为/app/main.ts 与 路由/orders/pay.ts。",
+      );
+      expect(res.data.suggestions[0]).toBe(
+        "加载<redacted-path>报错，位于<redacted-path>异常，配置文件在<redacted-path>发现错误，错误<redacted-path>与目录<redacted-path>。",
+      );
+    }
+  });
 });

@@ -50,21 +50,30 @@ const PATH_SEG_CHAR = "[\\p{L}\\p{N}._-]";
 const PATH_SEG_NO_DOT = "[\\p{L}\\p{N}_-]";
 const ASCII_SEG_CHAR = "[A-Za-z0-9._-]";
 const FILE_EXT = "(?:\\.[A-Za-z0-9]{1,8})+";
-const DIR_SEG = `(?:${PATH_SEG_NO_DOT}+[ \\t]+${PATH_SEG_NO_DOT}+|${PATH_SEG_CHAR}+)`;
+const CN_PATH_CUE_MULTI_RE =
+  "(?:位于|处于|来自|检查|排查|查看|核查|核对|读取|写入|加载|打开|引用|访问|定位到|定位|指向|发现|修改|删除|清理|运行|执行|详见|参见|请看|路径|目录|文件)";
+const CN_PATH_CUE_STANDALONE_RE = "(?:在|从|到|至|由|为|是|报|见|与|和|及|或)";
+const CN_PATH_CUE_ANY_RE = `(?:${CN_PATH_CUE_MULTI_RE}|${CN_PATH_CUE_STANDALONE_RE})`;
+const DIR_SEG_SINGLE = `(?:(?!${FILE_EXT}\\p{Script=Han})${PATH_SEG_CHAR})+`;
+const DIR_SEG = `(?:${ASCII_SEG_CHAR}+(?:[ \\t]+${ASCII_SEG_CHAR}+){1,3}|${PATH_SEG_NO_DOT}+(?:[ \\t]+(?!${CN_PATH_CUE_ANY_RE}(?=[\\\\/]))${DIR_SEG_SINGLE}){1,3}|${DIR_SEG_SINGLE})`;
 const FINAL_SEG = `(?:(?:${PATH_SEG_CHAR}+|${PATH_SEG_NO_DOT}+[ \\t]+${PATH_SEG_NO_DOT}+)${FILE_EXT}(?![A-Za-z0-9])|${ASCII_SEG_CHAR}+|${PATH_SEG_CHAR}+)`;
-const CN_PATH_CUE_RE =
-  "(?:在|位于|处于|来自|从|到|至|由|为|是|检查|排查|查看|核查|核对|读取|写入|加载|打开|引用|访问|定位到|定位|指向|发现|报|见|修改|删除|清理|运行|执行|与|和|及|或)";
-const KNOWN_POSIX_ROOT_RE =
-  "(?:home|Users|var|etc|tmp|opt|usr|srv|mnt|root|private|Volumes|Library|Applications|System|proc|sys|dev|run|bin|sbin|lib|boot|media)";
+const UNAMBIGUOUS_POSIX_ROOT_RE =
+  /^(?:home|Users|var|etc|tmp|opt|usr|srv|mnt|private|Volumes|Library|Applications|System|proc|sbin|boot|media)\b/;
 
 const WINDOWS_ABS_PATH_RE = new RegExp(
   `(?<![A-Za-z0-9._/\\\\-])([A-Za-z]:(?:[\\\\/]${DIR_SEG})*[\\\\/]${FINAL_SEG})`,
   "gu",
 );
-const POSIX_ABS_PATH_RE = new RegExp(
-  `(?:(?<![\\p{L}\\p{N}._/\\\\-])|(?<=${CN_PATH_CUE_RE}))(\\/${DIR_SEG}(?:\\/${DIR_SEG})*\\/${FINAL_SEG})|(?<=\\p{Script=Han})(\\/${KNOWN_POSIX_ROOT_RE}(?:\\/${DIR_SEG})*\\/${FINAL_SEG})`,
+const POSIX_BOUNDARY_ABS_PATH_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}._/\\\\-])(\\/${DIR_SEG}(?:\\/${DIR_SEG})*\\/${FINAL_SEG})`,
   "gu",
 );
+const POSIX_HAN_ADJACENT_ABS_PATH_RE = new RegExp(
+  `(?<=\\p{Script=Han})(\\/${DIR_SEG}(?:\\/${DIR_SEG})*\\/${FINAL_SEG})`,
+  "gu",
+);
+const CN_CUE_SUFFIX_RE = new RegExp(`(?:${CN_PATH_CUE_MULTI_RE}|在)$`, "u");
+const CN_CUE_STANDALONE_RE = new RegExp(`^${CN_PATH_CUE_STANDALONE_RE}$`, "u");
 
 export interface InjectionCheckResult {
   blocked: boolean;
@@ -158,6 +167,29 @@ function isSafeLocator(locator: string): boolean {
   return true;
 }
 
+function shouldRedactHanAdjacentPosixPath(
+  candidatePath: string,
+  offset: number,
+  fullText: string,
+): boolean {
+  const before = fullText.slice(0, offset);
+  const hanMatch = /(\p{Script=Han}+)$/u.exec(before);
+  if (!hanMatch) return false;
+  const hanPrefix = hanMatch[1];
+  const beforeHanIdx = offset - hanPrefix.length;
+  // Already preceded by '/' before the Han segment => subdirectory of a relative path (e.g. 文档/说明/lib/utils.ts).
+  if (beforeHanIdx > 0 && fullText[beforeHanIdx - 1] === "/") {
+    return false;
+  }
+  if (
+    CN_CUE_SUFFIX_RE.test(hanPrefix) ||
+    CN_CUE_STANDALONE_RE.test(hanPrefix)
+  ) {
+    return true;
+  }
+  return UNAMBIGUOUS_POSIX_ROOT_RE.test(candidatePath.slice(1));
+}
+
 function redactPaths(text: string, homeRepoDir?: string): string {
   let result = text;
   if (homeRepoDir) {
@@ -167,7 +199,14 @@ function redactPaths(text: string, homeRepoDir?: string): string {
     }
   }
   result = result.replace(WINDOWS_ABS_PATH_RE, "<redacted-path>");
-  result = result.replace(POSIX_ABS_PATH_RE, "<redacted-path>");
+  result = result.replace(POSIX_BOUNDARY_ABS_PATH_RE, "<redacted-path>");
+  result = result.replace(
+    POSIX_HAN_ADJACENT_ABS_PATH_RE,
+    (match, _p1, offset: number, fullText: string) =>
+      shouldRedactHanAdjacentPosixPath(match, offset, fullText)
+        ? "<redacted-path>"
+        : match,
+  );
   result = result.replace(/(?:<redacted-path>){2,}/g, "<redacted-path>");
   return result;
 }

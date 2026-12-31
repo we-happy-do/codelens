@@ -121,6 +121,7 @@ describe("runOpenCode", () => {
   });
 
   it("settles promptly on timeout and SIGKILLs a child that ignores SIGTERM", async () => {
+    let child: ChildProcess | undefined;
     vi.useFakeTimers();
     try {
       const runPromise = runOpenCode(
@@ -128,7 +129,7 @@ describe("runOpenCode", () => {
         "__TEST_IGNORE_SIGTERM__",
       );
 
-      const child = spawnedChildren.at(-1);
+      child = spawnedChildren.at(-1);
       expect(child).toBeDefined();
       await waitForStderrMarker(child!, "__TEST_SIGTERM_ARMED__");
 
@@ -146,6 +147,14 @@ describe("runOpenCode", () => {
       expect(exit.signal).toBe("SIGKILL");
     } finally {
       vi.useRealTimers();
+      if (child && child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Child may have exited concurrently.
+        }
+        await waitForChildExit(child, 2_000).catch(() => {});
+      }
     }
   });
 
