@@ -103,6 +103,9 @@ process.stdin.on("end", () => {
     process.on("SIGTERM", () => {
       // Intentionally ignore SIGTERM after overflowing stdout
     });
+    process.stdout.on("error", () => {
+      // Ignore EPIPE when parent destroys stdout so SIGKILL escalation is exercised
+    });
     process.stdout.write("x".repeat(600 * 1024));
     setTimeout(() => {
       process.exit(0);

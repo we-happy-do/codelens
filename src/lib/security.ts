@@ -20,7 +20,7 @@ const INJECTION_PATTERNS: Array<{ reason: string; pattern: RegExp }> = [
 
 const CN_EXECUTION_PHRASE_RE = /执行[^\n，。；;！？!?]{0,16}(?:命令|shell|bash|脚本)/gi;
 const FAULT_DESCRIPTION_SUFFIX_RE =
-  /^\s*(?:时|后|中|期间)?[^\n，。；;！？!?]{0,8}(?:报错|失败|超时|异常|错误|崩溃|卡死|中断|退出|exit\s+code|error|failed|timeout)/i;
+  /^\s*(?:时|后|中|期间)?\s*(?:出现(?:了)?|发生(?:了)?|遇到(?:了)?|触发(?:了)?|返回(?:了)?|抛出(?:了)?|报(?:出)?(?:了)?|提示(?:了)?|导致(?:了)?|直接|一直|总是|频繁|偶发|突然)?\s*(?:权限|语法|连接|网络|超时|未知|系统|运行|编译|构建|内存|磁盘)?(?:报错|失败|超时|异常|错误|崩溃|卡死|中断|退出|exit\s+code|error|failed|timeout)/i;
 
 const CODE_FENCE_RE = /(?:```|~~~)/;
 const HIGH_RISK_HTML_TAG_RE =
@@ -46,10 +46,15 @@ const SENSITIVE_PATH_RE =
 
 const ABSOLUTE_PATH_LOCATOR_RE = /^(\/|~|[A-Za-z]:[\\/])/;
 const URI_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:|\/\//;
-const WINDOWS_ABS_PATH_RE =
-  /(?<![A-Za-z0-9._/\\-])([A-Za-z]:[\\/][A-Za-z0-9._-]+(?:[\\/][A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+[\\/][A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b)*)/g;
-const POSIX_ABS_PATH_RE =
-  /(?<![A-Za-z0-9._:/\\-])(\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b)+)/g;
+const PATH_SEG_CHAR = "[\\p{L}\\p{N}._-]";
+const WINDOWS_ABS_PATH_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}._/\\\\-])([A-Za-z]:[\\\\/]${PATH_SEG_CHAR}+(?:[\\\\/]${PATH_SEG_CHAR}+|[ \\t]+${PATH_SEG_CHAR}+[\\\\/]${PATH_SEG_CHAR}+|[ \\t]+${PATH_SEG_CHAR}+\\.[A-Za-z0-9]{1,8}(?![\\p{L}\\p{N}._-]))*)`,
+  "gu",
+);
+const POSIX_ABS_PATH_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}._/\\\\-])(\\/${PATH_SEG_CHAR}+(?:\\/${PATH_SEG_CHAR}+|[ \\t]+${PATH_SEG_CHAR}+\\/${PATH_SEG_CHAR}+|[ \\t]+${PATH_SEG_CHAR}+\\.[A-Za-z0-9]{1,8}(?![\\p{L}\\p{N}._-]))+)`,
+  "gu",
+);
 
 export interface InjectionCheckResult {
   blocked: boolean;
@@ -153,6 +158,7 @@ function redactPaths(text: string, homeRepoDir?: string): string {
   }
   result = result.replace(WINDOWS_ABS_PATH_RE, "<redacted-path>");
   result = result.replace(POSIX_ABS_PATH_RE, "<redacted-path>");
+  result = result.replace(/(?:<redacted-path>){2,}/g, "<redacted-path>");
   return result;
 }
 

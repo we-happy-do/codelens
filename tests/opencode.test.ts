@@ -1,7 +1,44 @@
+import type { ChildProcess } from "node:child_process";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const spawnedChildren: ChildProcess[] = [];
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawn: (...args: Parameters<typeof actual.spawn>) => {
+      const child = actual.spawn(...args);
+      spawnedChildren.push(child);
+      return child;
+    },
+  };
+});
+
 import { checkOpenCodeHealth, runOpenCode } from "@/lib/opencode";
 import type { AppConfig } from "@/lib/config";
+
+function waitForChildExit(
+  child: ChildProcess,
+  timeoutMs = 2_000,
+): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve({
+      code: child.exitCode,
+      signal: child.signalCode,
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out waiting for child PID ${child.pid} to exit`));
+    }, timeoutMs);
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+}
 
 const FAKE_REPO_DIR = path.resolve(
   process.cwd(),
@@ -20,6 +57,10 @@ const stubConfig: AppConfig = {
 };
 
 describe("runOpenCode", () => {
+  beforeEach(() => {
+    spawnedChildren.length = 0;
+  });
+
   it("runs stub with array args and returns stdout", async () => {
     const res = await runOpenCode(stubConfig, "支付回调超时原因？");
     expect(res.ok).toBe(true);
@@ -61,6 +102,11 @@ describe("runOpenCode", () => {
       expect(res.code).toBe("TIMEOUT");
     }
     expect(elapsed).toBeLessThan(1500);
+
+    const child = spawnedChildren.at(-1);
+    expect(child).toBeDefined();
+    const exit = await waitForChildExit(child!, 2_000);
+    expect(exit.signal).toBe("SIGKILL");
   });
 
   it("preserves OUTPUT_POLICY_VIOLATION when stdout exceeds limit even if child ignores SIGTERM", async () => {
@@ -75,6 +121,11 @@ describe("runOpenCode", () => {
       expect(res.code).toBe("OUTPUT_POLICY_VIOLATION");
     }
     expect(elapsed).toBeLessThan(2000);
+
+    const child = spawnedChildren.at(-1);
+    expect(child).toBeDefined();
+    const exit = await waitForChildExit(child!, 2_000);
+    expect(exit.signal).toBe("SIGKILL");
   });
 
   it("parses multi-step run --format json NDJSON event stream and extracts final answer", async () => {
