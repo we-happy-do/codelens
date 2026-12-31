@@ -343,14 +343,16 @@ export function CodeLensWorkspace() {
                     <button
                       type="button"
                       onClick={() => setSelectedId(item.id)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition ${
+                      className={`flex w-full flex-col items-start gap-1.5 rounded-lg px-3 py-2 text-left transition sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
                         isSelected
                           ? "bg-slate-100 text-slate-900"
                           : "hover:bg-slate-50 text-slate-700"
                       }`}
                     >
-                      <span className="truncate text-sm">{item.question}</span>
-                      <span className="flex shrink-0 items-center gap-2">
+                      <span className="w-full min-w-0 break-words line-clamp-2 text-sm sm:flex-1 sm:line-clamp-1">
+                        {item.question}
+                      </span>
+                      <span className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
                         <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
                           {badgeLabel}
                         </span>

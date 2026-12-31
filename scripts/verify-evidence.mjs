@@ -188,6 +188,63 @@ async function main() {
       fullPage: true,
     });
 
+    // 4. Narrow viewport (340x844) session history with two OUTPUT_POLICY_VIOLATION items
+    const narrowContext = await browser.newContext({
+      viewport: { width: 340, height: 844 },
+      locale: "zh-CN",
+    });
+    const narrowPage = await narrowContext.newPage();
+    await narrowPage.goto(baseUrl, { waitUntil: "networkidle" });
+    await narrowPage.waitForSelector('[data-testid="health-badge"]');
+
+    const q1 = "结算模块超时日志分析 __TEST_RAW_TEXT__";
+    const q2 = "网关限流异常排查 __TEST_EXTRA_FIELD__";
+
+    await narrowPage.fill("#question-input", q1);
+    await narrowPage.click('button[type="submit"]');
+    await narrowPage.waitForSelector('[data-testid="error-alert"]');
+
+    await narrowPage.fill("#question-input", q2);
+    await narrowPage.click('button[type="submit"]');
+    await narrowPage.waitForFunction(
+      () =>
+        document.querySelectorAll('[data-testid="session-history"] li button')
+          .length === 2,
+    );
+
+    const historyItems = narrowPage.locator(
+      '[data-testid="session-history"] li button',
+    );
+    const itemCount = await historyItems.count();
+    if (itemCount !== 2) {
+      throw new Error(`Expected 2 history items, got ${itemCount}`);
+    }
+
+    for (let i = 0; i < itemCount; i++) {
+      const questionEl = historyItems.nth(i).locator("> span").first();
+      const box = await questionEl.boundingBox();
+      if (!box || box.width < 120 || box.height < 14) {
+        throw new Error(
+          `Narrow history item #${i} question text squeezed: box=${JSON.stringify(box)}`,
+        );
+      }
+    }
+
+    const overflowPx = await narrowPage.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    if (overflowPx > 0) {
+      throw new Error(
+        `Narrow viewport horizontal overflow detected: ${overflowPx}px`,
+      );
+    }
+
+    await narrowPage.screenshot({
+      path: path.join(EVIDENCE_DIR, "04-narrow-history.png"),
+      fullPage: true,
+    });
+    await narrowContext.close();
+
     console.log(
       `OK: UI evidence screenshots captured to ${path.relative(ROOT, EVIDENCE_DIR)}/`,
     );
