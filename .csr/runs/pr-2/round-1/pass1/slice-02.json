@@ -1,0 +1,98 @@
+{
+  "slice_id": "slice-02",
+  "findings": [
+    {
+      "temp_id": "S02-01",
+      "slice_id": "slice-02",
+      "file": "src/lib/opencode.ts",
+      "start_line": 113,
+      "end_line": 114,
+      "severity": "P0",
+      "category": "contract",
+      "title": "默认问答始终被格式校验拦截",
+      "claim": "默认 run --format json 输出多行事件流，整段 stdout 传入单对象校验，即使最终答案合法也返回 422。夹具直接输出答案，掩盖了问题。",
+      "trigger_scenario": "仅配置仓库目录，正常问答返回 step_start、text 和 step_finish 事件。",
+      "evidence_symbols": [
+        "runOpenCode",
+        "DEFAULT_OPENCODE_ARGS",
+        "handleAsk",
+        "validateAndSanitizeOutput"
+      ],
+      "suggested_fix": "按事件协议严格提取最终回答，再执行原有固定格式校验。",
+      "diff_scope": "in_diff"
+    },
+    {
+      "temp_id": "S02-02",
+      "slice_id": "slice-02",
+      "file": "src/lib/opencode.ts",
+      "start_line": 63,
+      "end_line": 68,
+      "severity": "P1",
+      "category": "logic",
+      "title": "超时后请求仍可能挂起",
+      "claim": "child.killed 表示信号发送成功。子进程收到 SIGTERM 后仍存活时会跳过 SIGKILL，调用方一直等不到 close。",
+      "trigger_scenario": "CLI 清理阶段卡住或忽略 SIGTERM，超过配置时限仍不退出。",
+      "evidence_symbols": [
+        "runOpenCode",
+        "handleAsk"
+      ],
+      "suggested_fix": "按实际退出状态升级为强制终止，并限制等待关闭的时间。",
+      "diff_scope": "in_diff"
+    },
+    {
+      "temp_id": "S02-03",
+      "slice_id": "slice-02",
+      "file": "src/lib/opencode.ts",
+      "start_line": 74,
+      "end_line": 79,
+      "severity": "P2",
+      "category": "resource-leak",
+      "title": "输出超限后子进程残留",
+      "claim": "超限仅发送 SIGTERM，随后 finish 清除了超时计时器。若子进程停止输出却没有退出，接口已返回但进程和管道持续占用资源。",
+      "trigger_scenario": "CLI 输出超过 512 KiB，接到终止信号后仍等待后台任务。",
+      "evidence_symbols": [
+        "runOpenCode",
+        "finish"
+      ],
+      "suggested_fix": "超限时复用有强制终止兜底的清理逻辑，退出后再取消清理。",
+      "diff_scope": "in_diff"
+    },
+    {
+      "temp_id": "S02-04",
+      "slice_id": "slice-02",
+      "file": "src/lib/opencode.ts",
+      "start_line": 123,
+      "end_line": 134,
+      "severity": "P1",
+      "category": "logic",
+      "title": "脚本缺失时健康检查误报",
+      "claim": "仅检查绝对路径首参且只执行解释器的 --version。相对脚本缺失时健康检查仍返回正常，实际问答启动失败。",
+      "trigger_scenario": "按配置测试使用 node 和相对路径 tests/fixtures/fake-opencode.mjs，工作目录切到 fake-home-repo 后脚本不存在。",
+      "evidence_symbols": [
+        "checkBinaryReady",
+        "checkOpenCodeHealth",
+        "runOpenCode"
+      ],
+      "suggested_fix": "对解释器启动的脚本按实际工作目录校验可读性。",
+      "diff_scope": "in_diff"
+    },
+    {
+      "temp_id": "S02-05",
+      "slice_id": "slice-02",
+      "file": "src/components/AnswerCard.tsx",
+      "start_line": 82,
+      "end_line": 86,
+      "severity": "P2",
+      "category": "layout",
+      "title": "长模块名撑破移动端布局",
+      "claim": "模块名允许 120 个字符，标签没有断词规则，flex 换行无法拆分单个长标识符，窄屏出现横向溢出。",
+      "trigger_scenario": "在 360px 屏幕展示含 70 个连续英文字母的模块名。",
+      "evidence_symbols": [
+        "AnswerCard",
+        "AskAnswerSchema"
+      ],
+      "suggested_fix": "给标签设置最大宽度和 overflow-wrap:anywhere。",
+      "diff_scope": "in_diff"
+    }
+  ]
+}

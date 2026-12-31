@@ -19,5 +19,5 @@ CodeLens 从输入校验、进程调用、Prompt 隔离到输出审核实行纵�
 
 ## 4. Fail-Closed 固定 Schema 与脱敏
 
-- 后端仅接受严格匹配 `AskAnswerSchema` 的原始 JSON 对象；自由文本、Markdown 代码块、HTML 标签或多余字段一律返回 `422 OUTPUT_POLICY_VIOLATION`。
-- 命中 API Key、Bearer Token、JWT、PEM 私钥、带凭据数据库连接串等高危密钥模式直接拦截；`evidence[].locator` 严禁绝对路径、目录穿越或敏感文件；正文中的本机绝对路径自动脱敏为 `<redacted-path>`。
+- 后端仅接受严格匹配 `AskAnswerSchema` 的原始 JSON 对象；自由文本、反引号或波浪线 Markdown 代码围栏、任意 HTML 标签或多余字段一律返回 `422 OUTPUT_POLICY_VIOLATION`。
+- 命中 API Key、Bearer Token、JWT、PEM 私钥、带凭据数据库连接串等高危密钥模式直接拦截；`evidence[].locator` 仅允许仓库相对路径（严禁绝对路径、外部 URI、盘符路径、目录穿越或敏感文件）；正文中的本机绝对路径（含 Unix/Windows 盘符与带空格路径）按路径边界自动脱敏为 `<redacted-path>`。

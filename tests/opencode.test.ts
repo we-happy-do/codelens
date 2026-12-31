@@ -48,6 +48,75 @@ describe("runOpenCode", () => {
       expect(res.message).not.toContain("/secret/internal/path");
     }
   });
+
+  it("settles promptly on timeout and SIGKILLs a child that ignores SIGTERM", async () => {
+    const startedAt = Date.now();
+    const res = await runOpenCode(
+      { ...stubConfig, timeoutMs: 200 },
+      "__TEST_IGNORE_SIGTERM__",
+    );
+    const elapsed = Date.now() - startedAt;
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("TIMEOUT");
+    }
+    expect(elapsed).toBeLessThan(1500);
+  });
+
+  it("preserves OUTPUT_POLICY_VIOLATION when stdout exceeds limit even if child ignores SIGTERM", async () => {
+    const startedAt = Date.now();
+    const res = await runOpenCode(
+      { ...stubConfig, timeoutMs: 5_000 },
+      "__TEST_OVERFLOW_IGNORE_SIGTERM__",
+    );
+    const elapsed = Date.now() - startedAt;
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("OUTPUT_POLICY_VIOLATION");
+    }
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it("parses multi-step run --format json NDJSON event stream and extracts final answer", async () => {
+    const jsonStreamConfig: AppConfig = {
+      ...stubConfig,
+      opencodeArgs: [FAKE_OPENCODE_SCRIPT, "run", "--format", "json"],
+    };
+    const res = await runOpenCode(jsonStreamConfig, "支付回调超时原因？");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const parsed = JSON.parse(res.stdout) as { status: string };
+      expect(parsed.status).toBe("answered");
+    }
+  });
+
+  it("rejects error, truncated, and ambiguous NDJSON event streams in --format json mode", async () => {
+    const jsonStreamConfig: AppConfig = {
+      ...stubConfig,
+      opencodeArgs: [FAKE_OPENCODE_SCRIPT, "run", "--format", "json"],
+    };
+
+    const errRes = await runOpenCode(jsonStreamConfig, "__TEST_STREAM_ERROR__");
+    expect(errRes.ok).toBe(false);
+
+    const truncatedRes = await runOpenCode(
+      jsonStreamConfig,
+      "__TEST_STREAM_TRUNCATED__",
+    );
+    expect(truncatedRes.ok).toBe(false);
+    if (!truncatedRes.ok) {
+      expect(truncatedRes.code).toBe("OUTPUT_POLICY_VIOLATION");
+    }
+
+    const ambiguousRes = await runOpenCode(
+      jsonStreamConfig,
+      "__TEST_STREAM_AMBIGUOUS__",
+    );
+    expect(ambiguousRes.ok).toBe(false);
+    if (!ambiguousRes.ok) {
+      expect(ambiguousRes.code).toBe("OUTPUT_POLICY_VIOLATION");
+    }
+  });
 });
 
 describe("checkOpenCodeHealth", () => {
@@ -64,6 +133,33 @@ describe("checkOpenCodeHealth", () => {
     const serialized = JSON.stringify(health);
     expect(serialized).not.toContain(FAKE_REPO_DIR);
     expect(serialized).not.toContain(FAKE_OPENCODE_SCRIPT);
+  });
+
+  it("reports degraded when relative interpreter script is missing", async () => {
+    const health = await checkOpenCodeHealth({
+      CODELENS_HOME_REPO_DIR: FAKE_REPO_DIR,
+      CODELENS_OPENCODE_BIN: process.execPath,
+      CODELENS_OPENCODE_ARGS: JSON.stringify(["./does-not-exist-stub.mjs"]),
+      CODELENS_TIMEOUT_MS: "5000",
+    });
+    expect(health.status).toBe("degraded");
+    expect(health.repoReady).toBe(true);
+    expect(health.opencodeReady).toBe(false);
+  });
+
+  it("reports degraded when interpreter script fails --version probe", async () => {
+    const health = await checkOpenCodeHealth({
+      CODELENS_HOME_REPO_DIR: FAKE_REPO_DIR,
+      CODELENS_OPENCODE_BIN: process.execPath,
+      CODELENS_OPENCODE_ARGS: JSON.stringify([
+        FAKE_OPENCODE_SCRIPT,
+        "--fail-version",
+      ]),
+      CODELENS_TIMEOUT_MS: "5000",
+    });
+    expect(health.status).toBe("degraded");
+    expect(health.repoReady).toBe(true);
+    expect(health.opencodeReady).toBe(false);
   });
 
   it("reports degraded without leaking paths when env is missing", async () => {

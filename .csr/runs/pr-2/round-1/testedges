@@ -1,0 +1,8 @@
+rows: 0  (cols: a.file_path b.file_path)
+returned: 0
+total: 0
+total_relation: eq
+has_more: false
+truncated: false
+hint: "Query returned no results. Use get_graph_schema() to see available labels and edge types."
+

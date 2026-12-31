@@ -1,0 +1,20 @@
+{
+  "slice_id": "slice-04",
+  "findings": [
+    {
+      "temp_id": "S04-01",
+      "slice_id": "slice-04",
+      "file": ".env.example",
+      "start_line": 8,
+      "end_line": 8,
+      "severity": "P1",
+      "category": "contract",
+      "title": "示例参数导致正常回答被拦截",
+      "claim": "示例启用 OpenCode JSON 事件流，服务却把整段标准输出当成单个答案解析。即使文本事件中的答案合法，接口也会返回 422。",
+      "trigger_scenario": "按示例配置后发起正常问答，CLI 输出步骤与文本等多条事件。假 CLI 只输出裸答案，未覆盖该路径。事件示例见 https://github.com/anomalyco/opencode/issues/29997",
+      "evidence_symbols": ["CODELENS_OPENCODE_ARGS", "loadConfig", "runOpenCode", "handleAsk", "validateAndSanitizeOutput"],
+      "suggested_fix": "统一示例和默认参数，按事件协议提取最终回答后再严格校验。",
+      "diff_scope": "in_diff"
+    }
+  ]
+}

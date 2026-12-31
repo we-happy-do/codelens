@@ -68,6 +68,28 @@ describe("API Route Handlers", () => {
     expect(json.data.evidence.length).toBeGreaterThan(0);
   });
 
+  it("POST /api/ask handles default run --format json multi-step event stream end-to-end", async () => {
+    process.env.CODELENS_OPENCODE_ARGS = JSON.stringify([
+      FAKE_OPENCODE_SCRIPT,
+      "run",
+      "--format",
+      "json",
+    ]);
+    const res = await postAsk(
+      makeAskRequest({
+        question: "支付回调偶发 504 超时怎么定位？",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      data: { status: string; confidence: string };
+    };
+    expect(json.ok).toBe(true);
+    expect(json.data.status).toBe("answered");
+    expect(json.data.confidence).toBe("high");
+  });
+
   it("POST /api/ask returns insufficient_evidence cleanly", async () => {
     const res = await postAsk(
       makeAskRequest({ question: "请分析 __TEST_INSUFFICIENT__ 现象" }),

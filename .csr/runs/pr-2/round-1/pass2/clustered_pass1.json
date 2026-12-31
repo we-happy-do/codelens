@@ -1,0 +1,786 @@
+{
+  "raw_count": 17,
+  "cluster_count": 17,
+  "deduped_count": 0,
+  "clusters": [
+    {
+      "cluster_id": "C-001",
+      "canonical_temp_id": "S01-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S01-01"
+      ],
+      "member_slices": [
+        "slice-01"
+      ],
+      "canonical": {
+        "temp_id": "S01-01",
+        "slice_id": "slice-01",
+        "file": "src/lib/security.ts",
+        "start_line": 21,
+        "end_line": 23,
+        "severity": "P1",
+        "category": "contract",
+        "title": "普通标签和围栏代码未被拦截",
+        "claim": "输出检查只识别部分标签和反引号围栏。短段落标签或波浪线围栏代码会通过校验，接口仍返回成功。",
+        "trigger_scenario": "有效回答的 summary 为 <p>请求超时</p>，或使用三行波浪线围栏代码。",
+        "evidence_symbols": [
+          "hasDisallowedMarkupOrCode",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "统一识别完整标签和两种 Markdown 围栏并补充回归测试。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S01-01",
+          "slice_id": "slice-01",
+          "file": "src/lib/security.ts",
+          "start_line": 21,
+          "end_line": 23,
+          "severity": "P1",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "普通标签和围栏代码未被拦截",
+          "claim": "输出检查只识别部分标签和反引号围栏。短段落标签或波浪线围栏代码会通过校验，接口仍返回成功。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-002",
+      "canonical_temp_id": "S01-02",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S01-02"
+      ],
+      "member_slices": [
+        "slice-01"
+      ],
+      "canonical": {
+        "temp_id": "S01-02",
+        "slice_id": "slice-01",
+        "file": "src/lib/security.ts",
+        "start_line": 42,
+        "end_line": 43,
+        "severity": "P1",
+        "category": "contract",
+        "title": "常见绝对路径未脱敏",
+        "claim": "正文脱敏仅匹配固定目录前缀和配置仓库路径，其他位置的绝对路径会原样返回。",
+        "trigger_scenario": "仓库位于 /srv/repo，模型在 reason 中引用 /usr/local/lib/app.js。",
+        "evidence_symbols": [
+          "redactPaths",
+          "GENERIC_ABS_PATH_RE",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "按绝对路径语法识别正文路径，覆盖非预设根目录。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S01-02",
+          "slice_id": "slice-01",
+          "file": "src/lib/security.ts",
+          "start_line": 42,
+          "end_line": 43,
+          "severity": "P1",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "常见绝对路径未脱敏",
+          "claim": "正文脱敏仅匹配固定目录前缀和配置仓库路径，其他位置的绝对路径会原样返回。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-003",
+      "canonical_temp_id": "S01-03",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S01-03"
+      ],
+      "member_slices": [
+        "slice-01"
+      ],
+      "canonical": {
+        "temp_id": "S01-03",
+        "slice_id": "slice-01",
+        "file": "src/lib/security.ts",
+        "start_line": 113,
+        "end_line": 117,
+        "severity": "P1",
+        "category": "validation",
+        "title": "外部地址被当作仓库证据",
+        "claim": "定位符仅排除部分非法路径，完整网址也能通过，用户收到无法在仓库内定位的证据。",
+        "trigger_scenario": "模型将 wiki 证据的 locator 填为 https://example.org/wiki/orders。",
+        "evidence_symbols": [
+          "isSafeLocator",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "将定位符限制为仓库相对路径，拒绝 URI 和盘符路径。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S01-03",
+          "slice_id": "slice-01",
+          "file": "src/lib/security.ts",
+          "start_line": 113,
+          "end_line": 117,
+          "severity": "P1",
+          "category": "validation",
+          "diff_scope": "in_diff",
+          "title": "外部地址被当作仓库证据",
+          "claim": "定位符仅排除部分非法路径，完整网址也能通过，用户收到无法在仓库内定位的证据。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-004",
+      "canonical_temp_id": "S01-04",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S01-04"
+      ],
+      "member_slices": [
+        "slice-01"
+      ],
+      "canonical": {
+        "temp_id": "S01-04",
+        "slice_id": "slice-01",
+        "file": "src/lib/security.ts",
+        "start_line": 12,
+        "end_line": 12,
+        "severity": "P1",
+        "category": "logic",
+        "title": "正常命令报错被当作越权",
+        "claim": "命令检测不区分报错描述和操作请求，直接拒绝包含执行命令字样的正常定位问题。",
+        "trigger_scenario": "用户提问“执行命令后出现超时，涉及哪个模块？”时直接收到 403。",
+        "evidence_symbols": [
+          "detectPromptInjection",
+          "INJECTION_PATTERNS",
+          "handleAsk"
+        ],
+        "suggested_fix": "区分请求执行和描述既有故障的语境并补充正反例。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S01-04",
+          "slice_id": "slice-01",
+          "file": "src/lib/security.ts",
+          "start_line": 12,
+          "end_line": 12,
+          "severity": "P1",
+          "category": "logic",
+          "diff_scope": "in_diff",
+          "title": "正常命令报错被当作越权",
+          "claim": "命令检测不区分报错描述和操作请求，直接拒绝包含执行命令字样的正常定位问题。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-005",
+      "canonical_temp_id": "S02-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S02-01"
+      ],
+      "member_slices": [
+        "slice-02"
+      ],
+      "canonical": {
+        "temp_id": "S02-01",
+        "slice_id": "slice-02",
+        "file": "src/lib/opencode.ts",
+        "start_line": 113,
+        "end_line": 114,
+        "severity": "P0",
+        "category": "contract",
+        "title": "默认问答始终被格式校验拦截",
+        "claim": "默认 run --format json 输出多行事件流，整段 stdout 传入单对象校验，即使最终答案合法也返回 422。夹具直接输出答案，掩盖了问题。",
+        "trigger_scenario": "仅配置仓库目录，正常问答返回 step_start、text 和 step_finish 事件。",
+        "evidence_symbols": [
+          "runOpenCode",
+          "DEFAULT_OPENCODE_ARGS",
+          "handleAsk",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "按事件协议严格提取最终回答，再执行原有固定格式校验。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S02-01",
+          "slice_id": "slice-02",
+          "file": "src/lib/opencode.ts",
+          "start_line": 113,
+          "end_line": 114,
+          "severity": "P0",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "默认问答始终被格式校验拦截",
+          "claim": "默认 run --format json 输出多行事件流，整段 stdout 传入单对象校验，即使最终答案合法也返回 422。夹具直接输出答案，掩盖了问题。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-006",
+      "canonical_temp_id": "S02-02",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S02-02"
+      ],
+      "member_slices": [
+        "slice-02"
+      ],
+      "canonical": {
+        "temp_id": "S02-02",
+        "slice_id": "slice-02",
+        "file": "src/lib/opencode.ts",
+        "start_line": 63,
+        "end_line": 68,
+        "severity": "P1",
+        "category": "logic",
+        "title": "超时后请求仍可能挂起",
+        "claim": "child.killed 表示信号发送成功。子进程收到 SIGTERM 后仍存活时会跳过 SIGKILL，调用方一直等不到 close。",
+        "trigger_scenario": "CLI 清理阶段卡住或忽略 SIGTERM，超过配置时限仍不退出。",
+        "evidence_symbols": [
+          "runOpenCode",
+          "handleAsk"
+        ],
+        "suggested_fix": "按实际退出状态升级为强制终止，并限制等待关闭的时间。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S02-02",
+          "slice_id": "slice-02",
+          "file": "src/lib/opencode.ts",
+          "start_line": 63,
+          "end_line": 68,
+          "severity": "P1",
+          "category": "logic",
+          "diff_scope": "in_diff",
+          "title": "超时后请求仍可能挂起",
+          "claim": "child.killed 表示信号发送成功。子进程收到 SIGTERM 后仍存活时会跳过 SIGKILL，调用方一直等不到 close。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-007",
+      "canonical_temp_id": "S02-03",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S02-03"
+      ],
+      "member_slices": [
+        "slice-02"
+      ],
+      "canonical": {
+        "temp_id": "S02-03",
+        "slice_id": "slice-02",
+        "file": "src/lib/opencode.ts",
+        "start_line": 74,
+        "end_line": 79,
+        "severity": "P2",
+        "category": "resource-leak",
+        "title": "输出超限后子进程残留",
+        "claim": "超限仅发送 SIGTERM，随后 finish 清除了超时计时器。若子进程停止输出却没有退出，接口已返回但进程和管道持续占用资源。",
+        "trigger_scenario": "CLI 输出超过 512 KiB，接到终止信号后仍等待后台任务。",
+        "evidence_symbols": [
+          "runOpenCode",
+          "finish"
+        ],
+        "suggested_fix": "超限时复用有强制终止兜底的清理逻辑，退出后再取消清理。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S02-03",
+          "slice_id": "slice-02",
+          "file": "src/lib/opencode.ts",
+          "start_line": 74,
+          "end_line": 79,
+          "severity": "P2",
+          "category": "resource-leak",
+          "diff_scope": "in_diff",
+          "title": "输出超限后子进程残留",
+          "claim": "超限仅发送 SIGTERM，随后 finish 清除了超时计时器。若子进程停止输出却没有退出，接口已返回但进程和管道持续占用资源。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-008",
+      "canonical_temp_id": "S02-04",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S02-04"
+      ],
+      "member_slices": [
+        "slice-02"
+      ],
+      "canonical": {
+        "temp_id": "S02-04",
+        "slice_id": "slice-02",
+        "file": "src/lib/opencode.ts",
+        "start_line": 123,
+        "end_line": 134,
+        "severity": "P1",
+        "category": "logic",
+        "title": "脚本缺失时健康检查误报",
+        "claim": "仅检查绝对路径首参且只执行解释器的 --version。相对脚本缺失时健康检查仍返回正常，实际问答启动失败。",
+        "trigger_scenario": "按配置测试使用 node 和相对路径 tests/fixtures/fake-opencode.mjs，工作目录切到 fake-home-repo 后脚本不存在。",
+        "evidence_symbols": [
+          "checkBinaryReady",
+          "checkOpenCodeHealth",
+          "runOpenCode"
+        ],
+        "suggested_fix": "对解释器启动的脚本按实际工作目录校验可读性。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S02-04",
+          "slice_id": "slice-02",
+          "file": "src/lib/opencode.ts",
+          "start_line": 123,
+          "end_line": 134,
+          "severity": "P1",
+          "category": "logic",
+          "diff_scope": "in_diff",
+          "title": "脚本缺失时健康检查误报",
+          "claim": "仅检查绝对路径首参且只执行解释器的 --version。相对脚本缺失时健康检查仍返回正常，实际问答启动失败。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-009",
+      "canonical_temp_id": "S02-05",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S02-05"
+      ],
+      "member_slices": [
+        "slice-02"
+      ],
+      "canonical": {
+        "temp_id": "S02-05",
+        "slice_id": "slice-02",
+        "file": "src/components/AnswerCard.tsx",
+        "start_line": 82,
+        "end_line": 86,
+        "severity": "P2",
+        "category": "layout",
+        "title": "长模块名撑破移动端布局",
+        "claim": "模块名允许 120 个字符，标签没有断词规则，flex 换行无法拆分单个长标识符，窄屏出现横向溢出。",
+        "trigger_scenario": "在 360px 屏幕展示含 70 个连续英文字母的模块名。",
+        "evidence_symbols": [
+          "AnswerCard",
+          "AskAnswerSchema"
+        ],
+        "suggested_fix": "给标签设置最大宽度和 overflow-wrap:anywhere。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S02-05",
+          "slice_id": "slice-02",
+          "file": "src/components/AnswerCard.tsx",
+          "start_line": 82,
+          "end_line": 86,
+          "severity": "P2",
+          "category": "layout",
+          "diff_scope": "in_diff",
+          "title": "长模块名撑破移动端布局",
+          "claim": "模块名允许 120 个字符，标签没有断词规则，flex 换行无法拆分单个长标识符，窄屏出现横向溢出。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-010",
+      "canonical_temp_id": "S03-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S03-01"
+      ],
+      "member_slices": [
+        "slice-03"
+      ],
+      "canonical": {
+        "temp_id": "S03-01",
+        "slice_id": "slice-03",
+        "file": "src/components/CodeLensWorkspace.tsx",
+        "start_line": 37,
+        "end_line": 52,
+        "severity": "P1",
+        "category": "concurrency",
+        "title": "旧响应覆盖最新健康状态",
+        "claim": "首屏检测和手动刷新可以并发，所有响应都会直接更新状态。较早的检测超时晚于刷新成功时，页面会持续误报后端不可用。",
+        "trigger_scenario": "首个健康检查卡在 CLI 探测，后端恢复后点击刷新，第二次探测先成功，首个请求随后返回 degraded。",
+        "evidence_symbols": [
+          "checkHealth",
+          "CodeLensWorkspace",
+          "checkOpenCodeHealth"
+        ],
+        "suggested_fix": "用请求序号限制只有最近一次检测能写入成功或失败状态。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S03-01",
+          "slice_id": "slice-03",
+          "file": "src/components/CodeLensWorkspace.tsx",
+          "start_line": 37,
+          "end_line": 52,
+          "severity": "P1",
+          "category": "concurrency",
+          "diff_scope": "in_diff",
+          "title": "旧响应覆盖最新健康状态",
+          "claim": "首屏检测和手动刷新可以并发，所有响应都会直接更新状态。较早的检测超时晚于刷新成功时，页面会持续误报后端不可用。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-011",
+      "canonical_temp_id": "S04-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S04-01"
+      ],
+      "member_slices": [
+        "slice-04"
+      ],
+      "canonical": {
+        "temp_id": "S04-01",
+        "slice_id": "slice-04",
+        "file": ".env.example",
+        "start_line": 8,
+        "end_line": 8,
+        "severity": "P1",
+        "category": "contract",
+        "title": "示例参数导致正常回答被拦截",
+        "claim": "示例启用 OpenCode JSON 事件流，服务却把整段标准输出当成单个答案解析。即使文本事件中的答案合法，接口也会返回 422。",
+        "trigger_scenario": "按示例配置后发起正常问答，CLI 输出步骤与文本等多条事件。假 CLI 只输出裸答案，未覆盖该路径。事件示例见 https://github.com/anomalyco/opencode/issues/29997",
+        "evidence_symbols": [
+          "CODELENS_OPENCODE_ARGS",
+          "loadConfig",
+          "runOpenCode",
+          "handleAsk",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "统一示例和默认参数，按事件协议提取最终回答后再严格校验。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S04-01",
+          "slice_id": "slice-04",
+          "file": ".env.example",
+          "start_line": 8,
+          "end_line": 8,
+          "severity": "P1",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "示例参数导致正常回答被拦截",
+          "claim": "示例启用 OpenCode JSON 事件流，服务却把整段标准输出当成单个答案解析。即使文本事件中的答案合法，接口也会返回 422。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-012",
+      "canonical_temp_id": "S05-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S05-01"
+      ],
+      "member_slices": [
+        "slice-05"
+      ],
+      "canonical": {
+        "temp_id": "S05-01",
+        "slice_id": "slice-05",
+        "file": "scripts/verify-evidence.mjs",
+        "start_line": 90,
+        "end_line": 93,
+        "severity": "P2",
+        "category": "validation",
+        "title": "截图验收可能复用旧构建",
+        "claim": "脚本仅凭 .next/BUILD_ID 存在即跳过构建，随后 next start 会加载上一次构建的页面和接口，让当前代码的回归逃过验收。",
+        "trigger_scenario": "完成一次构建后修改页面并直接运行 npm run verify:evidence -- --screenshots-only。",
+        "evidence_symbols": [
+          "main",
+          "buildIdPath"
+        ],
+        "suggested_fix": "默认重新构建，或验证产物与当前源码一致后才复用。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S05-01",
+          "slice_id": "slice-05",
+          "file": "scripts/verify-evidence.mjs",
+          "start_line": 90,
+          "end_line": 93,
+          "severity": "P2",
+          "category": "validation",
+          "diff_scope": "in_diff",
+          "title": "截图验收可能复用旧构建",
+          "claim": "脚本仅凭 .next/BUILD_ID 存在即跳过构建，随后 next start 会加载上一次构建的页面和接口，让当前代码的回归逃过验收。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-013",
+      "canonical_temp_id": "S05-02",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S05-02"
+      ],
+      "member_slices": [
+        "slice-05"
+      ],
+      "canonical": {
+        "temp_id": "S05-02",
+        "slice_id": "slice-05",
+        "file": "scripts/verify-evidence.mjs",
+        "start_line": 205,
+        "end_line": 213,
+        "severity": "P2",
+        "category": "validation",
+        "title": "窄屏验收未核对拦截结果",
+        "claim": "首次提交只等待任意告警，第二次仅检查历史数量。成功和网络错误都会写入历史，错误码不符也可通过窄屏验收。",
+        "trigger_scenario": "第一次返回自由文本被拦截，第二次额外字段被误接受，历史仍有两条且布局正常。",
+        "evidence_symbols": [
+          "main",
+          "historyItems",
+          "CodeLensWorkspace"
+        ],
+        "suggested_fix": "逐条断言历史项的错误码均为 OUTPUT_POLICY_VIOLATION。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S05-02",
+          "slice_id": "slice-05",
+          "file": "scripts/verify-evidence.mjs",
+          "start_line": 205,
+          "end_line": 213,
+          "severity": "P2",
+          "category": "validation",
+          "diff_scope": "in_diff",
+          "title": "窄屏验收未核对拦截结果",
+          "claim": "首次提交只等待任意告警，第二次仅检查历史数量。成功和网络错误都会写入历史，错误码不符也可通过窄屏验收。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-014",
+      "canonical_temp_id": "S06-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S06-01"
+      ],
+      "member_slices": [
+        "slice-06"
+      ],
+      "canonical": {
+        "temp_id": "S06-01",
+        "slice_id": "slice-06",
+        "file": "tests/opencode.test.ts",
+        "start_line": 55,
+        "end_line": 63,
+        "severity": "P2",
+        "category": "test-validity",
+        "title": "健康检查误测运行时版本",
+        "claim": "测试将 Node 配为可执行文件，但 checkBinaryReady 只执行该文件的 --version，脚本仅检查存在性。即使假 CLI 的版本探测失败，测试也会报告就绪。",
+        "trigger_scenario": "假 CLI 的 --version 分支改为退出码 1 时，node --version 仍成功，健康检查用例继续通过。",
+        "evidence_symbols": [
+          "checkOpenCodeHealth",
+          "checkBinaryReady",
+          "FAKE_OPENCODE_SCRIPT"
+        ],
+        "suggested_fix": "使用可执行的假 CLI 作为探测目标，并覆盖版本命令失败时的降级结果。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S06-01",
+          "slice_id": "slice-06",
+          "file": "tests/opencode.test.ts",
+          "start_line": 55,
+          "end_line": 63,
+          "severity": "P2",
+          "category": "test-validity",
+          "diff_scope": "in_diff",
+          "title": "健康检查误测运行时版本",
+          "claim": "测试将 Node 配为可执行文件，但 checkBinaryReady 只执行该文件的 --version，脚本仅检查存在性。即使假 CLI 的版本探测失败，测试也会报告就绪。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-015",
+      "canonical_temp_id": "S07-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S07-01"
+      ],
+      "member_slices": [
+        "slice-07"
+      ],
+      "canonical": {
+        "temp_id": "S07-01",
+        "slice_id": "slice-07",
+        "file": "tests/security.test.ts",
+        "start_line": 52,
+        "end_line": 59,
+        "severity": "P2",
+        "category": "validation",
+        "title": "输入移出隔离边界仍能通过测试",
+        "claim": "测试仅检查四个标记是否存在，无法判断问题和日志是否位于各自边界内。模拟 CLI 也只匹配全文，无法发现位置错误。",
+        "trigger_scenario": "若组装提示时将 ERROR 504 移至日志结束标记之后，保留四个标记和只读要求，现有断言仍全部通过。",
+        "evidence_symbols": [
+          "buildIsolatedPrompt",
+          "stdinData"
+        ],
+        "suggested_fix": "分别断言问题和日志与对应起止标记组成的完整连续文本。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S07-01",
+          "slice_id": "slice-07",
+          "file": "tests/security.test.ts",
+          "start_line": 52,
+          "end_line": 59,
+          "severity": "P2",
+          "category": "validation",
+          "diff_scope": "in_diff",
+          "title": "输入移出隔离边界仍能通过测试",
+          "claim": "测试仅检查四个标记是否存在，无法判断问题和日志是否位于各自边界内。模拟 CLI 也只匹配全文，无法发现位置错误。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-016",
+      "canonical_temp_id": "S08-01",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S08-01"
+      ],
+      "member_slices": [
+        "slice-08"
+      ],
+      "canonical": {
+        "temp_id": "S08-01",
+        "slice_id": "slice-08",
+        "file": "docs/wiki/security-policy.md",
+        "start_line": 23,
+        "end_line": 23,
+        "severity": "P1",
+        "category": "contract",
+        "title": "文档高估绝对路径脱敏范围",
+        "claim": "文档承诺正文中的本机绝对路径自动脱敏，实际仅替换仓库根路径及部分目录前缀。其他挂载目录的路径会原样返回，部署方可能误判信息暴露范围。",
+        "trigger_scenario": "仓库位于 /srv/repo，符合 Schema 的回答在 summary 中包含 /mnt/team/build.log，该路径会原样出现在成功响应中。",
+        "evidence_symbols": [
+          "redactPaths",
+          "GENERIC_ABS_PATH_RE",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "列出当前脱敏覆盖的路径范围，明确其他挂载路径仍可能回显。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S08-01",
+          "slice_id": "slice-08",
+          "file": "docs/wiki/security-policy.md",
+          "start_line": 23,
+          "end_line": 23,
+          "severity": "P1",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "文档高估绝对路径脱敏范围",
+          "claim": "文档承诺正文中的本机绝对路径自动脱敏，实际仅替换仓库根路径及部分目录前缀。其他挂载目录的路径会原样返回，部署方可能误判信息暴露范围。"
+        }
+      ]
+    },
+    {
+      "cluster_id": "C-017",
+      "canonical_temp_id": "S08-02",
+      "alias_temp_ids": [],
+      "member_temp_ids": [
+        "S08-02"
+      ],
+      "member_slices": [
+        "slice-08"
+      ],
+      "canonical": {
+        "temp_id": "S08-02",
+        "slice_id": "slice-08",
+        "file": "docs/wiki/security-policy.md",
+        "start_line": 22,
+        "end_line": 22,
+        "severity": "P2",
+        "category": "contract",
+        "title": "文档误称全部标签都会被拒绝",
+        "claim": "文档称所有 HTML 标签都触发 422，实际仅匹配有限标签列表。含普通段落标签的合法回答会返回 200，前端以纯文本显示标签。",
+        "trigger_scenario": "合规回答的 summary 为 <p>模块异常</p>，其他字段均有效，接口不会返回文档所述的 422。",
+        "evidence_symbols": [
+          "hasDisallowedMarkupOrCode",
+          "HTML_TAG_RE",
+          "validateAndSanitizeOutput"
+        ],
+        "suggested_fix": "注明当前拦截的标签范围，并区分服务端拒绝和前端纯文本显示。",
+        "diff_scope": "in_diff",
+        "suggested_fix_code": null,
+        "trigger_source_symbol": null
+      },
+      "member_notes": [
+        {
+          "temp_id": "S08-02",
+          "slice_id": "slice-08",
+          "file": "docs/wiki/security-policy.md",
+          "start_line": 22,
+          "end_line": 22,
+          "severity": "P2",
+          "category": "contract",
+          "diff_scope": "in_diff",
+          "title": "文档误称全部标签都会被拒绝",
+          "claim": "文档称所有 HTML 标签都触发 422，实际仅匹配有限标签列表。含普通段落标签的合法回答会返回 200，前端以纯文本显示标签。"
+        }
+      ]
+    }
+  ],
+  "alias_to_canonical": {}
+}

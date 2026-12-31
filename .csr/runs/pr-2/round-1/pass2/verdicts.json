@@ -1,0 +1,152 @@
+{
+  "verdicts": [
+    {
+      "temp_id": "S01-01",
+      "verdict": "CONFIRMED",
+      "severity": "P1",
+      "reason_code": null,
+      "rationale": "AskAnswerSchema 允许短多行字符串，hasDisallowedMarkupOrCode 未匹配 p 标签或三行波浪线围栏，handleAsk 仍返回 200，违反明确的 422 契约。前端纯文本渲染仅避免执行。",
+      "fp": null,
+      "refined_suggested_fix": "在原始字段检查阶段识别 HTML 标签与两种 Markdown 围栏，保留现有高危片段检测，补测普通段落、波浪线围栏和正常比较符号。"
+    },
+    {
+      "temp_id": "S01-02",
+      "verdict": "CONFIRMED",
+      "severity": "P1",
+      "reason_code": null,
+      "rationale": "redactPaths 的 GENERIC_ABS_PATH_RE 漏掉 /usr 和 /mnt，仓库根替换也不覆盖其他目录，二次 Schema 只验文本形态，常见日志路径可直接返回。",
+      "fp": null,
+      "refined_suggested_fix": "按路径边界脱敏各正文中的绝对路径并保留仓库相对路径，覆盖 /usr、/mnt、带空格路径和 Windows 盘符。"
+    },
+    {
+      "temp_id": "S01-03",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "buildIsolatedPrompt 要求仓库相对路径，EvidenceItemSchema 只验文本，isSafeLocator 接受 https 地址且原样返回；AnswerCard 只显示文本，影响限于证据定位。",
+      "fp": null
+    },
+    {
+      "temp_id": "S01-04",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "detectPromptInjection 在问题和日志中直接匹配“执行命令”，handleAsk 会拒绝描述已发生故障的普通提问，影响局部场景。",
+      "fp": null,
+      "refined_suggested_fix": "仅对明确描述既有故障的语境收窄匹配，保留问题与日志中的高危操作拦截，并测试故障描述混入执行请求的情况。"
+    },
+    {
+      "temp_id": "S02-01",
+      "verdict": "CONFIRMED",
+      "severity": "P0",
+      "reason_code": null,
+      "rationale": "默认参数与示例均启用 JSON 事件流，见 https://github.com/anomalyco/opencode/issues/29997 。runOpenCode 合并所有事件，handleAsk 直接送入单次 JSON.parse，正常多事件回答必然返回 422，阻断默认问答。假 CLI 仅输出裸对象。",
+      "fp": null,
+      "refined_suggested_fix": "对 run --format json 按事件协议校验完整流并只提取最终答复，拒绝错误、残缺或歧义结果，保留输出上限及 validateAndSanitizeOutput，使用假 CLI 覆盖多步事件与自定义裸对象模式。"
+    },
+    {
+      "temp_id": "S02-02",
+      "verdict": "CONFIRMED",
+      "severity": "P1",
+      "reason_code": null,
+      "rationale": "Node.js 的 child.killed 只表示信号发送成功，见 https://nodejs.org/api/child_process.html#subprocesskilled 。SIGTERM 后若 CLI 未退出就会跳过 SIGKILL，handleAsk 没有独立截止时间，无法兑现超时响应。",
+      "fp": null,
+      "refined_suggested_fix": "为超时和超限共用幂等终止流程，依据实际退出事件决定是否升级 SIGKILL，将请求限时结算与进程回收分离，并保留首次失败的错误码。"
+    },
+    {
+      "temp_id": "S02-03",
+      "verdict": "REJECTED",
+      "severity": "P2",
+      "reason_code": "duplicate",
+      "rationale": "输出超限时 finish 取消计时器，同样缺少 SIGTERM 后的退出确认和强制清理，合并至共用终止流程。",
+      "fp": null,
+      "merged_into": "S02-02"
+    },
+    {
+      "temp_id": "S02-04",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "loadConfig 接受 tests/config.test.ts 的相对脚本，runOpenCode 从 homeRepoDir 启动，checkBinaryReady 却只查绝对路径并执行 node --version，误报限于解释器配置。",
+      "fp": null,
+      "refined_suggested_fix": "对明确支持的解释器脚本配置按 homeRepoDir 解析脚本并以相同入口探测 --version，保留直接运行 opencode 的版本探测，覆盖脚本缺失及版本探测失败。"
+    },
+    {
+      "temp_id": "S02-05",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "AskAnswerSchema 接受 120 字符模块名，AnswerCard 的 flex-wrap 只换行列表项，标签和全局样式均无断词，连续长标识符可超出窄屏。",
+      "fp": null
+    },
+    {
+      "temp_id": "S03-01",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "CodeLensWorkspace 首屏与刷新均调用 checkHealth，刷新按钮未禁用，旧请求的失败分支可覆盖新状态；提交按钮不依赖 health，影响限于状态显示。",
+      "fp": null
+    },
+    {
+      "temp_id": "S04-01",
+      "verdict": "REJECTED",
+      "severity": "P1",
+      "reason_code": "duplicate",
+      "rationale": "示例参数与 DEFAULT_OPENCODE_ARGS 一致，共用 runOpenCode 的事件流解析缺陷。",
+      "fp": null,
+      "merged_into": "S02-01"
+    },
+    {
+      "temp_id": "S05-01",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "package.json 允许独立调用 verify:evidence，main 只检查 BUILD_ID 是否存在，next start 可直接展示改动前的生产包。",
+      "fp": null
+    },
+    {
+      "temp_id": "S05-02",
+      "verdict": "CONFIRMED",
+      "severity": "P2",
+      "reason_code": null,
+      "rationale": "脚本明确要求两个 OUTPUT_POLICY_VIOLATION，当前仅等待首次告警与两条记录。CodeLensWorkspace 的成功和网络失败也写入历史，无法保证截图包含目标状态。",
+      "fp": null
+    },
+    {
+      "temp_id": "S06-01",
+      "verdict": "REJECTED",
+      "severity": "P2",
+      "reason_code": "duplicate",
+      "rationale": "版本测试使用 process.execPath，与 checkBinaryReady 仅探测解释器的缺陷同源，合并覆盖脚本版本探测。",
+      "fp": null,
+      "merged_into": "S02-04"
+    },
+    {
+      "temp_id": "S07-01",
+      "verdict": "REJECTED",
+      "severity": "P2",
+      "reason_code": "speculative_or_intent",
+      "rationale": "buildIsolatedPrompt 当前按顺序拼接已转义内容，输入移出边界依赖假设未来改动。增强断言有价值，但没有当前隔离失效证据。",
+      "fp": null
+    },
+    {
+      "temp_id": "S08-01",
+      "verdict": "REJECTED",
+      "severity": "P1",
+      "reason_code": "duplicate",
+      "rationale": "文档描述与验收契约一致，偏差来自 redactPaths 未覆盖全部绝对路径。",
+      "fp": null,
+      "merged_into": "S01-02"
+    },
+    {
+      "temp_id": "S08-02",
+      "verdict": "REJECTED",
+      "severity": "P2",
+      "reason_code": "duplicate",
+      "rationale": "文档要求与验收契约一致，偏差来自 HTML_TAG_RE 的有限标签列表。",
+      "fp": null,
+      "merged_into": "S01-01"
+    }
+  ],
+  "prior_updates": {}
+}

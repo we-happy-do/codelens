@@ -1,0 +1,111 @@
+{
+  "pr_key": "2",
+  "round": 1,
+  "mode": "FULL",
+  "incremental_source": "full",
+  "pr_info": {
+    "id": "PR_kwDOWmNeQ88AAAABbwlyoQ",
+    "number": 2,
+    "title": "feat(codelens): CodeLens 极简版：基于后端 OpenCode 与 HomeRepo 的防注入 Web 问答工具",
+    "body": "## Summary\n从零构建极简 TypeScript 全栈 Web 问题定位工具：后端只读接入本机 OpenCode CLI 与 HomeRepo，前端极简中文问答（无登录、无数据库、无仓库选择器），严格防注入、Fail-Closed 固定 Schema 输出与敏感信息拦截脱敏。\n\n## Acceptance Criteria\n- 后端通过环境变量配置 CODELENS_HOME_REPO_DIR 与 OpenCode CLI 参数（execFile/spawn 数组传参，零 shell 拼接），提供 GET /api/health（不泄露绝对路径/配置）与 POST /api/ask（仅允许 question/errorLog，拒绝额外字段）。\n- POST /api/ask 强制 Fail-Closed 固定 JSON Schema 校验与敏感信息拦截/脱敏，绝不透传模型原始自由文本、HTML、额外字段、大段源码原文或密钥/绝对路径。\n- 内置 Prompt 注入隔离边界与高危越权意图检测拦截，且 OpenCode 运行在受限只读模式。\n- 极简中文单页 Web UI（无登录墙、无仓库选择器），固定模板纯文本渲染结果卡片与多状态提示，页面内内存态历史记录。\n- 配备 AGENTS.md、README.md、docs/wiki/ 及完整门禁脚本，通过 npm run check、npm run verify、npm run wiki:index -- --check、npm run check:pr-docs 及 npm run verify:evidence -- --screenshots-only（产出截图至 test-results/evidence）。\n\n## Factory Metadata\n- Run ID: `20261231-050407-codelens-opencode-homere-6469`\n- Risk Tier: `tier_a`\n- Branch: `factory/20261231-050407-codelens-opencode-homere-6469`\n\n<!-- factory-ui:start -->\n## UI 视觉验证证据\n\n### `01-initial.png`\n<img src=\"https://gist.githubusercontent.com/songjiangzhou/5b3d62ed4819b9d8ccc31242aa0b27ce/raw/379b08beb8712e7cef010566c50d00a5535f3e62/01-initial.png\" alt=\"01-initial.png\" />\n\n### `02-answered.png`\n<img src=\"https://gist.githubusercontent.com/songjiangzhou/5b3d62ed4819b9d8ccc31242aa0b27ce/raw/379b08beb8712e7cef010566c50d00a5535f3e62/02-answered.png\" alt=\"02-answered.png\" />\n\n### `03-policy-blocked.png`\n<img src=\"https://gist.githubusercontent.com/songjiangzhou/5b3d62ed4819b9d8ccc31242aa0b27ce/raw/379b08beb8712e7cef010566c50d00a5535f3e62/03-policy-blocked.png\" alt=\"03-policy-blocked.png\" />\n\n### `04-narrow-history.png`\n<img src=\"https://gist.githubusercontent.com/songjiangzhou/5b3d62ed4819b9d8ccc31242aa0b27ce/raw/379b08beb8712e7cef010566c50d00a5535f3e62/04-narrow-history.png\" alt=\"04-narrow-history.png\" />\n\n<!-- factory-ui:end -->\n",
+    "url": "https://github.com/we-happy-do/codelens/pull/2",
+    "state": "OPEN",
+    "is_draft": false,
+    "author_login": "songjiangzhou",
+    "base_branch": "main",
+    "head_branch": "factory/20261231-050407-codelens-opencode-homere-6469",
+    "base_sha": "944dbfb529defcc09593d4d0bd9476429eb3b38c",
+    "head_sha": "714e547362cc6c8c8ce40a83f2ebc8c805024f28",
+    "merge_commit_sha": null,
+    "merged_at": null
+  },
+  "checkout": {
+    "repo_root": "/home/lv5railgun/code/codelens/.worktrees/factory-20261231-050407-codelens-opencode-homere-6469",
+    "checkout_path": "/home/lv5railgun/code/codelens/.worktrees/factory-20261231-050407-codelens-opencode-homere-6469",
+    "head_sha": "714e547362cc6c8c8ce40a83f2ebc8c805024f28",
+    "is_temporary": false,
+    "temp_ref": null,
+    "graph_project_name": "factory-20261231-050407-codelens-opencode-homere-6469",
+    "keep_worktree": false
+  },
+  "config": {
+    "scm": {
+      "provider": "github",
+      "plugin_module": null,
+      "options": {}
+    },
+    "auto_approve": {
+      "enabled": true,
+      "max_risk": "CRITICAL",
+      "exclude_paths": []
+    },
+    "memory": {
+      "dismiss_threshold": 3,
+      "ignore_threshold": 5
+    },
+    "slicer": {
+      "max_files": 15,
+      "max_lines": 499,
+      "tail_slack_lines": 50
+    },
+    "ignore_patterns": [
+      "package-lock.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+      "poetry.lock",
+      "Pipfile.lock",
+      "Cargo.lock",
+      "Gemfile.lock",
+      "composer.lock",
+      "go.sum",
+      "*.min.js",
+      "*.min.css",
+      "*.map",
+      "*.lock",
+      "*.generated.*",
+      "*.pb.go",
+      "vendor/**",
+      "node_modules/**",
+      "dist/**",
+      "build/**"
+    ],
+    "strictness": 2,
+    "pass2_model": null,
+    "max_concurrency": 4,
+    "constitution_files": [
+      "AGENTS.md"
+    ],
+    "constitution_max_chars": 12000,
+    "auto_resolve_addressed": false
+  },
+  "provider_override": null,
+  "capabilities": {
+    "supports_inline_comments": true,
+    "supports_suggestions": true,
+    "supports_reactions": true,
+    "supports_thread_resolution": true,
+    "supports_comment_edit": true,
+    "supports_approve": true
+  },
+  "prior_state": {
+    "round": 0,
+    "last_reviewed_commit": null,
+    "summary_comment_id": null,
+    "outside_diff_comment_id": null,
+    "findings": [],
+    "round_history": {},
+    "summary_finding_ids": []
+  },
+  "diff_path": "/home/lv5railgun/code/codelens/.worktrees/factory-20261231-050407-codelens-opencode-homere-6469/.csr/runs/pr-2/round-1/full.diff",
+  "full_diff_path": "/home/lv5railgun/code/codelens/.worktrees/factory-20261231-050407-codelens-opencode-homere-6469/.csr/runs/pr-2/round-1/full.diff",
+  "base_rules_md": "",
+  "base_positive_rules_md": "",
+  "base_suppressed_rules_md": "",
+  "constitution_sources": [],
+  "base_noise_memory": {
+    "patterns": {},
+    "processed_findings": [],
+    "false_positive_calibration": []
+  },
+  "warnings": []
+}

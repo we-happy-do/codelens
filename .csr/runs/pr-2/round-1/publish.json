@@ -1,0 +1,21 @@
+{
+  "pr_key": "2",
+  "round": 1,
+  "score": 2,
+  "summary_comment_id": "8245887247",
+  "outside_diff_comment_id": null,
+  "inline_comment_ids": [
+    "6570892867"
+  ],
+  "resolved_thread_ids": [],
+  "approved": false,
+  "auto_approve": {
+    "should_approve": false,
+    "reasons": [
+      "confidence score is 2/5 (requires 5/5)",
+      "skipped_self_pr: authenticated viewer is the PR author"
+    ]
+  },
+  "head_sha": "714e547362cc6c8c8ce40a83f2ebc8c805024f28",
+  "live_head_sha": "714e547362cc6c8c8ce40a83f2ebc8c805024f28"
+}

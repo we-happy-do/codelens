@@ -1,0 +1,48 @@
+{
+  "resolved": [
+    {
+      "item_id": "T-001",
+      "reply_body": "已修改 scripts/verify-evidence.mjs 默认重新执行 npm run build（仅显式传 --skip-build 且存在 .next/BUILD_ID 时跳过），并通过 verify:evidence 验收。"
+    },
+    {
+      "item_id": "T-002",
+      "reply_body": "已在 scripts/verify-evidence.mjs 窄屏验收中补充首条告警与全部历史项均包含 OUTPUT_POLICY_VIOLATION 的断言，并通过 verify:evidence 验收。"
+    },
+    {
+      "item_id": "T-003",
+      "reply_body": "已为 src/components/AnswerCard.tsx 的 suspectedModules 标签补充 max-w-full 与 [overflow-wrap:anywhere]，防止长模块名在窄屏横向溢出。"
+    },
+    {
+      "item_id": "T-004",
+      "reply_body": "已在 src/components/CodeLensWorkspace.tsx 引入递增请求序号 healthRequestSeqRef，确保仅最近一次健康检测响应可写入状态。"
+    },
+    {
+      "item_id": "T-005",
+      "reply_body": "已重构 src/lib/opencode.ts 超时与超限的幂等终止流程，基于 exit/close 实际退出态触发 SIGKILL 升级并即时按首次错误码结算，已补齐忽略 SIGTERM 回归单测。"
+    },
+    {
+      "item_id": "T-006",
+      "reply_body": "已在 src/lib/opencode.ts 增加 run --format json 的 NDJSON 事件流完整校验与最终文本提取，拒绝错误、残缺与歧义流并兼容裸 JSON 替身模式，已补齐单测与 API 端到端测试。"
+    },
+    {
+      "item_id": "T-007",
+      "reply_body": "已修正 src/lib/opencode.ts 的 checkBinaryReady：对解释器脚本按 homeRepoDir 解析存在性并以同入口探测 --version，保留直接运行 opencode 的版本探测，已补齐脚本缺失与探测失败单测。"
+    },
+    {
+      "item_id": "T-008",
+      "reply_body": "已收窄 src/lib/security.ts 中中文命令执行检测对既有故障描述语境的误报，同时保留高危指令与故障描述混入执行请求的拦截，已补齐回归单测。"
+    },
+    {
+      "item_id": "T-009",
+      "reply_body": "已在 src/lib/security.ts 补齐普通 HTML 标签与 ~~~ 波浪线围栏检测，并同步更新 docs/wiki/security-policy.md，补测普通标签、波浪线围栏与正常比较符号。"
+    },
+    {
+      "item_id": "T-010",
+      "reply_body": "已按路径边界完善 src/lib/security.ts 的绝对路径脱敏，覆盖 /usr、/mnt、带空格路径与 Windows 正反斜杠盘符并保留仓库相对路径，同步更新安全文档与单测。"
+    },
+    {
+      "item_id": "T-011",
+      "reply_body": "已将 src/lib/security.ts 的 isSafeLocator 严格限制为仓库相对路径，拒绝外部 URI 与 Windows 盘符路径，已补齐单测。"
+    }
+  ]
+}

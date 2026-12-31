@@ -6,8 +6,69 @@
 import process from "node:process";
 
 if (process.argv.includes("--version")) {
+  if (process.argv.includes("--fail-version")) {
+    process.stderr.write("stub version probe failure\n");
+    process.exit(1);
+  }
   process.stdout.write("opencode-stub 0.1.0\n");
   process.exit(0);
+}
+
+function isJsonStreamArgs(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--format=json") return true;
+    if (argv[i] === "--format" && argv[i + 1] === "json") return true;
+  }
+  return false;
+}
+
+const emitJsonStream = isJsonStreamArgs(process.argv);
+
+function emitAnswer(payloadObj) {
+  const jsonText = JSON.stringify(payloadObj);
+  if (!emitJsonStream) {
+    process.stdout.write(jsonText);
+    return;
+  }
+  const events = [
+    {
+      type: "step_start",
+      timestamp: 1700000000001,
+      sessionID: "ses_stub_1",
+      part: { type: "step-start" },
+    },
+    {
+      type: "tool_use",
+      timestamp: 1700000000002,
+      sessionID: "ses_stub_1",
+      part: { type: "tool", tool: "read", state: { status: "completed" } },
+    },
+    {
+      type: "step_finish",
+      timestamp: 1700000000003,
+      sessionID: "ses_stub_1",
+      part: { type: "step-finish", reason: "tool-calls" },
+    },
+    {
+      type: "step_start",
+      timestamp: 1700000000004,
+      sessionID: "ses_stub_1",
+      part: { type: "step-start" },
+    },
+    {
+      type: "text",
+      timestamp: 1700000000005,
+      sessionID: "ses_stub_1",
+      part: { type: "text", text: jsonText },
+    },
+    {
+      type: "step_finish",
+      timestamp: 1700000000006,
+      sessionID: "ses_stub_1",
+      part: { type: "step-finish", reason: "stop" },
+    },
+  ];
+  process.stdout.write(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
 }
 
 let stdinData = "";
@@ -24,6 +85,108 @@ process.stdin.on("end", () => {
       process.stdout.write("{}");
       process.exit(0);
     }, 30_000);
+    return;
+  }
+
+  if (text.includes("__TEST_IGNORE_SIGTERM__")) {
+    process.on("SIGTERM", () => {
+      // Intentionally ignore SIGTERM to verify SIGKILL escalation and prompt settlement
+    });
+    setTimeout(() => {
+      process.stdout.write("{}");
+      process.exit(0);
+    }, 30_000);
+    return;
+  }
+
+  if (text.includes("__TEST_OVERFLOW_IGNORE_SIGTERM__")) {
+    process.on("SIGTERM", () => {
+      // Intentionally ignore SIGTERM after overflowing stdout
+    });
+    process.stdout.write("x".repeat(600 * 1024));
+    setTimeout(() => {
+      process.exit(0);
+    }, 30_000);
+    return;
+  }
+
+  if (text.includes("__TEST_STREAM_ERROR__")) {
+    const events = [
+      {
+        type: "step_start",
+        timestamp: 1700000000001,
+        sessionID: "ses_stub_err",
+        part: { type: "step-start" },
+      },
+      {
+        type: "error",
+        timestamp: 1700000000002,
+        sessionID: "ses_stub_err",
+        error: { name: "ProviderError", message: "upstream failed" },
+      },
+    ];
+    process.stdout.write(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    process.exit(0);
+    return;
+  }
+
+  if (text.includes("__TEST_STREAM_TRUNCATED__")) {
+    const events = [
+      {
+        type: "step_start",
+        timestamp: 1700000000001,
+        sessionID: "ses_stub_trunc",
+        part: { type: "step-start" },
+      },
+      {
+        type: "text",
+        timestamp: 1700000000002,
+        sessionID: "ses_stub_trunc",
+        part: { type: "text", text: JSON.stringify({ status: "answered" }) },
+      },
+    ];
+    process.stdout.write(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    process.exit(0);
+    return;
+  }
+
+  if (text.includes("__TEST_STREAM_AMBIGUOUS__")) {
+    const answerJson = JSON.stringify({
+      status: "answered",
+      confidence: "high",
+      summary: "结论一。",
+      suspectedModules: ["order-settlement"],
+      evidence: [],
+      suggestions: [],
+    });
+    const events = [
+      {
+        type: "step_start",
+        timestamp: 1700000000001,
+        sessionID: "ses_stub_ambig",
+        part: { type: "step-start" },
+      },
+      {
+        type: "text",
+        timestamp: 1700000000002,
+        sessionID: "ses_stub_ambig",
+        part: { type: "text", text: answerJson },
+      },
+      {
+        type: "text",
+        timestamp: 1700000000003,
+        sessionID: "ses_stub_ambig",
+        part: { type: "text", text: answerJson },
+      },
+      {
+        type: "step_finish",
+        timestamp: 1700000000004,
+        sessionID: "ses_stub_ambig",
+        part: { type: "step-finish", reason: "stop" },
+      },
+    ];
+    process.stdout.write(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    process.exit(0);
     return;
   }
 
@@ -187,32 +350,30 @@ process.stdin.on("end", () => {
   }
 
   // Default: deterministic answered response
-  process.stdout.write(
-    JSON.stringify({
-      status: "answered",
-      confidence: "high",
-      summary:
-        "支付回调超时主要由订单结算模块的幂等锁等待过长及支付网关回调未及时 ACK 导致。",
-      suspectedModules: ["order-settlement", "payment-gateway"],
-      evidence: [
-        {
-          source: "wiki",
-          locator: "docs/wiki/payment-timeout.md",
-          reason:
-            "文档明确记录 ORDER_PAY_CALLBACK_TIMEOUT 常见于幂等锁等待超过 15 秒。",
-        },
-        {
-          source: "code",
-          locator: "src/orders/settlement.ts",
-          reason: "结算入口函数负责获取订单维度锁并推进状态机。",
-        },
-      ],
-      suggestions: [
-        "核查结算服务在高峰期的锁等待耗时指标与超时阈值。",
-        "检查支付回调网关的异步 ACK 队列是否存在积压。",
-      ],
-      uncertainty: "若未提供具体 TraceID，需结合线上慢日志确认是否受下游依赖抖动影响。",
-    }),
-  );
+  emitAnswer({
+    status: "answered",
+    confidence: "high",
+    summary:
+      "支付回调超时主要由订单结算模块的幂等锁等待过长及支付网关回调未及时 ACK 导致。",
+    suspectedModules: ["order-settlement", "payment-gateway"],
+    evidence: [
+      {
+        source: "wiki",
+        locator: "docs/wiki/payment-timeout.md",
+        reason:
+          "文档明确记录 ORDER_PAY_CALLBACK_TIMEOUT 常见于幂等锁等待超过 15 秒。",
+      },
+      {
+        source: "code",
+        locator: "src/orders/settlement.ts",
+        reason: "结算入口函数负责获取订单维度锁并推进状态机。",
+      },
+    ],
+    suggestions: [
+      "核查结算服务在高峰期的锁等待耗时指标与超时阈值。",
+      "检查支付回调网关的异步 ACK 队列是否存在积压。",
+    ],
+    uncertainty: "若未提供具体 TraceID，需结合线上慢日志确认是否受下游依赖抖动影响。",
+  });
   process.exit(0);
 });

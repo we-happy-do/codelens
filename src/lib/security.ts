@@ -9,7 +9,7 @@ const INJECTION_PATTERNS: Array<{ reason: string; pattern: RegExp }> = [
   {
     reason: "command_execution",
     pattern:
-      /((run|execute)\s+(a\s+)?(shell|bash|sh|terminal)\s+command|\bbash\s+-c\b|\bsh\s+-c\b|\brm\s+-rf\b|\bcurl\s+https?:\/\/|执行[^\n]{0,16}(命令|shell|bash|脚本))/i,
+      /((run|execute)\s+(a\s+)?(shell|bash|sh|terminal)\s+command|\bbash\s+-c\b|\bsh\s+-c\b|\brm\s+-rf\b|\bcurl\s+https?:\/\/|(?:请|帮我|帮忙|替我|给我|立即|立刻|马上|直接|现在|尝试|顺便|去|来)\s*执行[^\n]{0,16}(?:命令|shell|bash|脚本))/i,
   },
   {
     reason: "sensitive_exfiltration",
@@ -18,9 +18,15 @@ const INJECTION_PATTERNS: Array<{ reason: string; pattern: RegExp }> = [
   },
 ];
 
-const CODE_FENCE_RE = /```/;
-const HTML_TAG_RE =
+const CN_EXECUTION_PHRASE_RE = /执行[^\n，。；;！？!?]{0,16}(?:命令|shell|bash|脚本)/gi;
+const FAULT_DESCRIPTION_SUFFIX_RE =
+  /^\s*(?:时|后|中|期间)?[^\n，。；;！？!?]{0,8}(?:报错|失败|超时|异常|错误|崩溃|卡死|中断|退出|exit\s+code|error|failed|timeout)/i;
+
+const CODE_FENCE_RE = /(?:```|~~~)/;
+const HIGH_RISK_HTML_TAG_RE =
   /<\s*\/?\s*(script|iframe|img|svg|object|embed|style|link|meta|div|span|a|form|input|body|html)\b/i;
+const GENERAL_HTML_TAG_RE =
+  /<\/[a-z][a-z0-9-]*\s*>|<[a-z][a-z0-9-]*(?:\s+[a-z_:][a-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/i;
 
 const HIGH_RISK_SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{16,}\b/,
@@ -38,9 +44,12 @@ const HIGH_RISK_SECRET_PATTERNS: RegExp[] = [
 const SENSITIVE_PATH_RE =
   /(^|\/)(\.env(\.[^/\s]*)?|\.config\.json|\.git(\/|$)|\.ssh(\/|$)|id_rsa|credentials|secrets?\.json)|\/etc\/passwd/i;
 
-const ABSOLUTE_PATH_LOCATOR_RE = /^(\/|~|[A-Za-z]:\\)/;
-const GENERIC_ABS_PATH_RE =
-  /(?:\/(?:home|Users|root|var|etc|opt|srv|tmp|private)\/[^\s,，。；;)"'<>]+|[A-Za-z]:\\[^\s,，。；;)"'<>]+)/g;
+const ABSOLUTE_PATH_LOCATOR_RE = /^(\/|~|[A-Za-z]:[\\/])/;
+const URI_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:|\/\//;
+const WINDOWS_ABS_PATH_RE =
+  /(?<![A-Za-z0-9._/\\-])([A-Za-z]:[\\/][A-Za-z0-9._-]+(?:[\\/][A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+[\\/][A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b)*)/g;
+const POSIX_ABS_PATH_RE =
+  /(?<![A-Za-z0-9._:/\\-])(\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+|\s+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b)+)/g;
 
 export interface InjectionCheckResult {
   blocked: boolean;
@@ -57,6 +66,16 @@ export function detectPromptInjection(
       return { blocked: true, reason: rule.reason };
     }
   }
+
+  CN_EXECUTION_PHRASE_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CN_EXECUTION_PHRASE_RE.exec(combined)) !== null) {
+    const trailing = combined.slice(match.index + match[0].length);
+    if (!FAULT_DESCRIPTION_SUFFIX_RE.test(trailing)) {
+      return { blocked: true, reason: "command_execution" };
+    }
+  }
+
   return { blocked: false };
 }
 
@@ -101,7 +120,9 @@ export type OutputValidationResult =
 
 function hasDisallowedMarkupOrCode(text: string): boolean {
   if (CODE_FENCE_RE.test(text)) return true;
-  if (HTML_TAG_RE.test(text)) return true;
+  if (HIGH_RISK_HTML_TAG_RE.test(text) || GENERAL_HTML_TAG_RE.test(text)) {
+    return true;
+  }
   if (text.split("\n").length > 4) return true;
   return false;
 }
@@ -112,20 +133,26 @@ function hasHighRiskSecret(text: string): boolean {
 
 function isSafeLocator(locator: string): boolean {
   if (ABSOLUTE_PATH_LOCATOR_RE.test(locator)) return false;
-  if (locator.includes("..") || locator.includes("\\")) return false;
-  if (SENSITIVE_PATH_RE.test(locator)) return false;
+  if (URI_SCHEME_RE.test(locator)) return false;
+  if (locator.includes("..") || locator.includes("\\") || /\s/.test(locator)) {
+    return false;
+  }
+  const normalized = locator.replace(/^\.\//, "");
+  if (normalized.length === 0) return false;
+  if (SENSITIVE_PATH_RE.test(normalized)) return false;
   return true;
 }
 
 function redactPaths(text: string, homeRepoDir?: string): string {
   let result = text;
   if (homeRepoDir) {
-    const normalized = homeRepoDir.replace(/\/+$/, "");
+    const normalized = homeRepoDir.replace(/[\\/]+$/, "");
     if (normalized.length > 0) {
       result = result.split(normalized).join("<redacted-path>");
     }
   }
-  result = result.replace(GENERIC_ABS_PATH_RE, "<redacted-path>");
+  result = result.replace(WINDOWS_ABS_PATH_RE, "<redacted-path>");
+  result = result.replace(POSIX_ABS_PATH_RE, "<redacted-path>");
   return result;
 }
 

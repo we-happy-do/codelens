@@ -1,0 +1,120 @@
+{
+  "pr_key": "2",
+  "applied_count": 11,
+  "up_count": 11,
+  "down_count": 0,
+  "degraded_count": 0,
+  "reply_count": 0,
+  "results": [
+    {
+      "item_id": "T-001",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEay",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_Kdw",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-002",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEaz",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KeA",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-003",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEa2",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KfA",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-004",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEa4",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_Kfg",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-005",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEam",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KZg",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-006",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEak",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KYQ",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-007",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEa7",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KgQ",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-008",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEa8",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_Kgg",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-009",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEap",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_Kag",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-010",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEar",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KbQ",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    },
+    {
+      "item_id": "T-011",
+      "thread_id": "PRRT_kwDOWmNeQ87KwEa-",
+      "comment_id": "PRRC_kwDOWmNeQ88AAAABMF_KhQ",
+      "vote": "up",
+      "reaction": "+1",
+      "degraded": false,
+      "replied": false,
+      "reply_id": null
+    }
+  ]
+}

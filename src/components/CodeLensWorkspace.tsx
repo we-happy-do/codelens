@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import type {
   ApiAskResponse,
   AskAnswer,
@@ -33,22 +40,27 @@ export function CodeLensWorkspace() {
   const [submitting, setSubmitting] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const healthRequestSeqRef = useRef(0);
 
   const checkHealth = useCallback(async () => {
+    const requestSeq = ++healthRequestSeqRef.current;
     setHealth({ kind: "loading" });
     try {
       const res = await fetch("/api/health", { cache: "no-store" });
+      if (requestSeq !== healthRequestSeqRef.current) return;
       if (!res.ok) {
         setHealth({ kind: "degraded" });
         return;
       }
       const data = (await res.json()) as HealthResponse;
+      if (requestSeq !== healthRequestSeqRef.current) return;
       setHealth(
         data.status === "ok" && data.opencodeReady && data.repoReady
           ? { kind: "ok" }
           : { kind: "degraded" },
       );
     } catch {
+      if (requestSeq !== healthRequestSeqRef.current) return;
       setHealth({ kind: "degraded" });
     }
   }, []);

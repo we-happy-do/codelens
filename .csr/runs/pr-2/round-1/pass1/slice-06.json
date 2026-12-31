@@ -1,0 +1,20 @@
+{
+  "slice_id": "slice-06",
+  "findings": [
+    {
+      "temp_id": "S06-01",
+      "slice_id": "slice-06",
+      "file": "tests/opencode.test.ts",
+      "start_line": 55,
+      "end_line": 63,
+      "severity": "P2",
+      "category": "test-validity",
+      "title": "健康检查误测运行时版本",
+      "claim": "测试将 Node 配为可执行文件，但 checkBinaryReady 只执行该文件的 --version，脚本仅检查存在性。即使假 CLI 的版本探测失败，测试也会报告就绪。",
+      "trigger_scenario": "假 CLI 的 --version 分支改为退出码 1 时，node --version 仍成功，健康检查用例继续通过。",
+      "evidence_symbols": ["checkOpenCodeHealth", "checkBinaryReady", "FAKE_OPENCODE_SCRIPT"],
+      "suggested_fix": "使用可执行的假 CLI 作为探测目标，并覆盖版本命令失败时的降级结果。",
+      "diff_scope": "in_diff"
+    }
+  ]
+}

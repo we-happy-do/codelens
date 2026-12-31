@@ -81,7 +81,7 @@ export function AnswerCard({ answer }: AnswerCardProps) {
               {answer.suspectedModules.map((mod, idx) => (
                 <li
                   key={`${mod}-${idx}`}
-                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800"
+                  className="max-w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 [overflow-wrap:anywhere]"
                 >
                   {mod}
                 </li>

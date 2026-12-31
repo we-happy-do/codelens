@@ -87,8 +87,9 @@ function resolveChromiumExecutable() {
 }
 
 async function main() {
+  const skipBuild = process.argv.includes("--skip-build");
   const buildIdPath = path.join(ROOT, ".next/BUILD_ID");
-  if (!fs.existsSync(buildIdPath)) {
+  if (!skipBuild || !fs.existsSync(buildIdPath)) {
     console.log("Building Next.js production bundle before evidence capture...");
     const build = spawnSync("npm", ["run", "build"], {
       cwd: ROOT,
@@ -203,6 +204,14 @@ async function main() {
     await narrowPage.fill("#question-input", q1);
     await narrowPage.click('button[type="submit"]');
     await narrowPage.waitForSelector('[data-testid="error-alert"]');
+    const firstAlertText = await narrowPage.textContent(
+      '[data-testid="error-alert"]',
+    );
+    if (!firstAlertText || !firstAlertText.includes("OUTPUT_POLICY_VIOLATION")) {
+      throw new Error(
+        `Expected first narrow alert to be OUTPUT_POLICY_VIOLATION, got: ${firstAlertText}`,
+      );
+    }
 
     await narrowPage.fill("#question-input", q2);
     await narrowPage.click('button[type="submit"]');
@@ -221,6 +230,12 @@ async function main() {
     }
 
     for (let i = 0; i < itemCount; i++) {
+      const itemText = await historyItems.nth(i).textContent();
+      if (!itemText || !itemText.includes("OUTPUT_POLICY_VIOLATION")) {
+        throw new Error(
+          `Expected narrow history item #${i} to have OUTPUT_POLICY_VIOLATION, got: ${itemText}`,
+        );
+      }
       const questionEl = historyItems.nth(i).locator("> span").first();
       const box = await questionEl.boundingBox();
       if (!box || box.width < 120 || box.height < 14) {
