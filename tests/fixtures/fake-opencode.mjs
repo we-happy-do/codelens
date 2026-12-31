@@ -92,6 +92,7 @@ process.stdin.on("end", () => {
     process.on("SIGTERM", () => {
       // Intentionally ignore SIGTERM to verify SIGKILL escalation and prompt settlement
     });
+    process.stderr.write("__TEST_SIGTERM_ARMED__\n");
     setTimeout(() => {
       process.stdout.write("{}");
       process.exit(0);

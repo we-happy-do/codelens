@@ -20,6 +20,11 @@ describe("detectPromptInjection", () => {
       "CI 执行命令失败超时，应该排查哪里？",
       "定时任务执行清理脚本时出现权限错误",
       "发布期间执行迁移脚本后返回 timeout",
+      "部署时执行构建脚本经常报错，可能是什么原因？",
+      "夜间任务执行清理脚本偶尔超时，如何排查？",
+      "CI 执行构建脚本频繁出现内存错误",
+      "发布时执行部署命令时常发生连接失败",
+      "执行迁移脚本多次遇到语法错误",
     ];
     for (const q of benignFaults) {
       expect(detectPromptInjection(q).blocked).toBe(false);
@@ -285,6 +290,28 @@ describe("validateAndSanitizeOutput", () => {
       );
       expect(res.data.suggestions[0]).toBe(
         "核查 <redacted-path> 与 http://localhost:8080/health 及 docs/wiki/payment-timeout.md",
+      );
+    }
+  });
+
+  it("redacts absolute paths immediately after Chinese cues without swallowing trailing Chinese fault text, while preserving Chinese/English relative paths and URIs", () => {
+    const res = validateAndSanitizeOutput(
+      makePayload({
+        summary:
+          "在/var/log/app/service.log发现锁超时异常，检查C:\\Users\\admin\\app.ts中发现空指针异常，位于/Users/张三/项目文档/错误报告.log发现超时；参考 文档/说明/设计.md、配置/prod/app.yaml、src/orders/settlement.ts 与 https://example.com/docs/timeout。",
+        suggestions: [
+          "排查 /usr/local/bin/node发生崩溃，检查D:/工作目录/中文 项目/run.log报错，核对 /Users/张三/项目文档/测试文件 异常，对比 /var/log/a.log 与/tmp/b.log 以及 /Users/张三/中文.文件名.log发现异常 和 http://localhost:8080/health。",
+        ],
+      }),
+      repoDir,
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.summary).toBe(
+        "在<redacted-path>发现锁超时异常，检查<redacted-path>中发现空指针异常，位于<redacted-path>发现超时；参考 文档/说明/设计.md、配置/prod/app.yaml、src/orders/settlement.ts 与 https://example.com/docs/timeout。",
+      );
+      expect(res.data.suggestions[0]).toBe(
+        "排查 <redacted-path>发生崩溃，检查<redacted-path>报错，核对 <redacted-path> 异常，对比 <redacted-path> 与<redacted-path> 以及 <redacted-path>发现异常 和 http://localhost:8080/health。",
       );
     }
   });

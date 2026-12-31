@@ -19,6 +19,36 @@ vi.mock("node:child_process", async (importOriginal) => {
 import { checkOpenCodeHealth, runOpenCode } from "@/lib/opencode";
 import type { AppConfig } from "@/lib/config";
 
+function waitForStderrMarker(
+  child: ChildProcess,
+  marker: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let buffer = "";
+    const onData = (chunk: Buffer) => {
+      buffer += chunk.toString("utf8");
+      if (buffer.includes(marker)) {
+        cleanup();
+        resolve();
+      }
+    };
+    const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+      cleanup();
+      reject(
+        new Error(
+          `Child exited (code=${code}, signal=${signal}) before emitting ${marker}`,
+        ),
+      );
+    };
+    const cleanup = () => {
+      child.stderr?.off("data", onData);
+      child.off("exit", onExit);
+    };
+    child.stderr?.on("data", onData);
+    child.once("exit", onExit);
+  });
+}
+
 function waitForChildExit(
   child: ChildProcess,
   timeoutMs = 2_000,
@@ -91,22 +121,32 @@ describe("runOpenCode", () => {
   });
 
   it("settles promptly on timeout and SIGKILLs a child that ignores SIGTERM", async () => {
-    const startedAt = Date.now();
-    const res = await runOpenCode(
-      { ...stubConfig, timeoutMs: 200 },
-      "__TEST_IGNORE_SIGTERM__",
-    );
-    const elapsed = Date.now() - startedAt;
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.code).toBe("TIMEOUT");
-    }
-    expect(elapsed).toBeLessThan(1500);
+    vi.useFakeTimers();
+    try {
+      const runPromise = runOpenCode(
+        { ...stubConfig, timeoutMs: 200 },
+        "__TEST_IGNORE_SIGTERM__",
+      );
 
-    const child = spawnedChildren.at(-1);
-    expect(child).toBeDefined();
-    const exit = await waitForChildExit(child!, 2_000);
-    expect(exit.signal).toBe("SIGKILL");
+      const child = spawnedChildren.at(-1);
+      expect(child).toBeDefined();
+      await waitForStderrMarker(child!, "__TEST_SIGTERM_ARMED__");
+
+      await vi.advanceTimersByTimeAsync(200);
+      const res = await runPromise;
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("TIMEOUT");
+      }
+
+      await vi.advanceTimersByTimeAsync(500);
+      vi.useRealTimers();
+
+      const exit = await waitForChildExit(child!, 2_000);
+      expect(exit.signal).toBe("SIGKILL");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("preserves OUTPUT_POLICY_VIOLATION when stdout exceeds limit even if child ignores SIGTERM", async () => {
